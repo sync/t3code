@@ -6,7 +6,7 @@ import type { RemoteOpenResolution } from "./remoteOpen";
 
 const state = vi.hoisted(() => ({
   config: {
-    availableEditors: ["cursor", "file-manager"],
+    availableEditors: ["cursor", "ghostty", "file-manager"],
     shellRevealInFileManager: true,
     shellRevealInFileManagerKind: "files",
     environment: { platform: { os: "linux" } },
@@ -112,4 +112,14 @@ describe("useFileContextMenu", () => {
       ],
     ]);
   });
+it("excludes project-only apps from file actions", async () => {
+  state.remoteOpen = { state: { mode: "local-exec" }, isResolved: true };
+  state.openInEditor.mockClear();
+  const menu = useFileContextMenu(BASE_TARGET.environmentId);
+  expect(menu.buildItems(BASE_TARGET).find((item) => item.id === "open-with")?.children).toEqual([
+    { id: "editor:cursor", label: "Cursor" },
+  ]);
+  await menu.activate("editor:ghostty", BASE_TARGET);
+  expect(state.openInEditor).not.toHaveBeenCalled();
+});
 });

@@ -247,6 +247,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           openIn: show.openIn ? (
             <OpenInPicker
+              mode="project"
               openFavoriteEditorShortcutLabel={shortcutLabelForCommand(
                 props.keybindings,
                 "editor.openFavorite",

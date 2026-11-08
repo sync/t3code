@@ -5,6 +5,7 @@ import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc"
 
 import { contextMenuSourceOf } from "./contextMenuSource";
 import { joinDiffFilePath, resolveDiffPathForWorkspace } from "./diffFileActions";
+import { availableFileEditors } from "./editorPreferences";
 import {
   revealInFileExplorerLabelForKind,
   revealInFileExplorerLabelForOs,
@@ -121,7 +122,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
 
   const localEditors = useAtomValue(configAtom, (config) => config?.availableEditors);
   const availableEditors = isLocalExec
-    ? (localEditors ?? [])
+    ? availableFileEditors(localEditors ?? [])
     : mode === "remote-links"
       ? remoteCapableEditors
       : [];
