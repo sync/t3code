@@ -221,6 +221,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           openIn: show.openIn ? (
             <OpenInPicker
+              mode="project"
               keybindings={props.keybindings}
               environmentId={props.environmentId}
               availableEditors={props.availableEditors}
