@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import {
   WORKSPACE_MISSING_ERROR_CODE,
+  EnvironmentId,
   type OrchestrationV2RunStatus,
   type OrchestrationV2RuntimeRequest,
 } from "@t3tools/contracts/orchestrationV2";
@@ -22,7 +23,8 @@ import {
 } from "@t3tools/shared/orchestrationV2ThreadError";
 import { describe, expect, it } from "vite-plus/test";
 
-import { v2Projection } from "./orchestrationV2TestFixtures.ts";
+import { v2Projection, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
+import { presentThreadShell } from "./models.ts";
 import {
   canResumeThread,
   deriveLatestThreadRun,
@@ -34,6 +36,7 @@ import {
   presentRunStop,
   threadRuntimeHasInterruptibleRun,
   deriveThreadPendingBackgroundTasks,
+  isThreadModelLocked,
 } from "./threadExecution.ts";
 
 const now = DateTime.makeUnsafe("2026-07-28T10:00:00.000Z");
@@ -76,6 +79,22 @@ function run(id: string, ordinal: number, status: OrchestrationV2RunStatus) {
 }
 
 describe("thread execution presentation", () => {
+  it.each([
+    { enabled: false, itemCount: 1, latestRun: null, runtime: null, locked: false },
+    { enabled: true, itemCount: 0, latestRun: null, runtime: null, locked: false },
+    { enabled: true, itemCount: 1, latestRun: null, runtime: null, locked: true },
+  ])("locks models only in started threads when enabled: %o", ({ enabled, locked, ...thread }) => {
+    expect(isThreadModelLocked(enabled, thread)).toBe(locked);
+    expect(isThreadModelLocked(enabled, null)).toBe(false);
+    const shell = presentThreadShell(EnvironmentId.make("test"), {
+      ...v2ThreadShell,
+      itemCount: 0,
+      latestRunId: RunId.make("started"),
+    });
+    expect(isThreadModelLocked(enabled, shell)).toBe(enabled);
+    expect(isThreadModelLocked(enabled, { ...shell, latestRun: null })).toBe(enabled);
+  });
+
   it("derives the current root failure without inheriting errors from children or previous runs", () => {
     const failed = { ...run("limited", 1, "failed"), rootNodeId: NodeId.make("root") };
     const item = {

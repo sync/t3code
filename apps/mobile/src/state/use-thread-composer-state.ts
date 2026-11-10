@@ -35,6 +35,7 @@ import { useEnvironmentQuery } from "./query";
 import {
   canResumeThread,
   deriveProviderSubagentStatus,
+  isThreadModelLocked,
   deriveProviderExtensionStatuses,
   deriveResumableRunId,
   deriveLatestThreadRun,
@@ -381,11 +382,16 @@ export function useThreadComposerState(input: {
   const threadDraftSettings = useComposerDraftSettings(selectedThreadKey);
   const selectedThreadQueueCount = selectedThreadQueuedMessages.length;
   const selectedThread = selectedThreadShell;
+  const modelLocked = isThreadModelLocked(
+    AsyncResult.isSuccess(preferencesResult) &&
+      preferencesResult.value.lockThreadModelAfterStart === true,
+    selectedThread,
+  );
   const serverConfig = selectedEnvironmentRuntime?.serverConfig;
   const threadModelSelection = selectedThread
     ? resolveThreadModelSelection(serverConfig, selectedThread)
     : null;
-  const modelSelection = selectedDraft.modelSelection ?? threadModelSelection;
+  const modelSelection = (modelLocked ? null : selectedDraft.modelSelection) ?? threadModelSelection;
   const handoffSelection = isModelSelectionUnavailable(
     serverConfig,
     modelSelection,
@@ -748,9 +754,15 @@ export function useThreadComposerState(input: {
     if (text.length === 0 && attachments.length === 0) {
       return null;
     }
+    const livePreferences = appAtomRegistry.get(mobilePreferencesAtom);
+    const locked = isThreadModelLocked(
+      AsyncResult.isSuccess(livePreferences) &&
+        livePreferences.value.lockThreadModelAfterStart === true,
+      thread,
+    );
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
     const modelSelection =
-      draft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread);
+      (locked ? null : draft.modelSelection) ?? resolveThreadModelSelection(serverConfig, thread);
     const modelUnavailable =
       selectedEnvironmentRuntime?.connectionState === "connected" &&
       isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId);
@@ -1178,6 +1190,7 @@ export function useThreadComposerState(input: {
     cancelQueuedRunEdit,
     onRemoveQueuedEditAttachment,
     modelSelection,
+    modelLocked,
     pendingHandoff,
     canSwitchThreadProvider,
     runtimeMode,

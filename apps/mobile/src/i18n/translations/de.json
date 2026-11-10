@@ -8192,5 +8192,7 @@
   "bd119eaca90fe559": ["Abgemeldet werden: ", ["clients"], "."],
   "33a463528e3f883a": "Auch unbenutzte Kopplungslinks funktionieren dann nicht mehr.",
   "bac62ec12d456c64": "Mit jeder Sitzung starten",
-  "18865b1ff5d8d40d": "Sonst starten Agenten ihn, sobald sie zum ersten Mal eines seiner Tools nutzen. Schalte das für Server ein, die Dateien überwachen oder einen Port öffnen."
+  "18865b1ff5d8d40d": "Sonst starten Agenten ihn, sobald sie zum ersten Mal eines seiner Tools nutzen. Schalte das für Server ein, die Dateien überwachen oder einen Port öffnen.",
+  "4b62148c7c295c66": "Lock model after thread starts",
+  "a5b736ef4ff8c961": "Keep the model and reasoning settings fixed after the first message. Turn this off to change them again."
 }

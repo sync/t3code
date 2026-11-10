@@ -7,6 +7,15 @@ Use the composer to send prompts, attach files, reference threads or pull reques
 - **Message length**: Up to 120,000 characters.
 - **Large pastes**: Pasting 32 KiB+ of text (or any paste that would exceed the message limit) turns it into a text-file attachment so it doesn't bloat the prompt. Use `Cmd+Shift+V` (Apple) or `Ctrl+Shift+V` (Windows/Linux) to paste inline instead.
 
+## Model selection
+
+To keep a thread's model and reasoning settings fixed, turn on **Settings → Labs →
+Lock model after thread starts**. Choose the model before sending the first
+message. Select the provider icon in thread details on web and desktop, or below
+the thread header on mobile, to show or hide the model, reasoning effort, and
+speed. Turn the setting off to change the model again. This preference applies
+to the client where you set it.
+
 ## Formatting
 
 The composer renders Markdown live as you type and reveals raw markers when your cursor enters styled text. The agent receives the exact Markdown you typed.

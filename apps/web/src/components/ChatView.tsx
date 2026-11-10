@@ -14,6 +14,7 @@ import {
 } from "./chat/runtimeModeConfig";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { getSelectedModelSpeed } from "@t3tools/client-runtime/model-traits";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { ScrollToEndButton, WorkspaceFileDropOverlay } from "./chat/TimelineOverlays";
@@ -139,6 +140,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   canResumeThread,
+  isThreadModelLocked,
   deriveProviderExtensionStatuses,
   deriveReportedModelSelection,
   formatModelSelectionEffort,
@@ -1555,11 +1557,12 @@ export default function ChatView(props: ChatViewProps) {
       : providersByEnvironment.get(providerEnvironmentId)) ?? EMPTY_PROVIDERS,
     gitCwd,
   );
+  const modelLocked =
+    isServerThread && isThreadModelLocked(settings.lockThreadModelAfterStart, activeThread);
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },
     threadHasStarted(activeThread),
   );
-  const selectedProviderByThreadId = composerModelSelectionApplies ? composerActiveProvider : null;
   // A handoff can start in the detail projection before the shell catches up.
   const composerThreadModelSelection =
     serverProjection &&
@@ -1568,6 +1571,11 @@ export default function ChatView(props: ChatViewProps) {
     serverLatestRun.requestedAt > (activeThread?.latestRun?.requestedAt ?? "")
       ? serverProjection.thread.modelSelection
       : activeThread?.modelSelection;
+  const selectedProviderByThreadId = modelLocked
+    ? (composerThreadModelSelection?.instanceId ?? null)
+    : composerModelSelectionApplies
+      ? composerActiveProvider
+      : null;
   const threadProvider =
     composerThreadModelSelection?.instanceId ??
     activeProjectDefaultModelSelection?.instanceId ??
@@ -3052,7 +3060,7 @@ export default function ChatView(props: ChatViewProps) {
   const freshSessionArmed = useFreshSessionArmed(routeThreadKey);
   const freshSessionPending = freshSessionAvailable && freshSessionArmed;
   const pendingHandoffSelection =
-    (composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
+    (!modelLocked && composerModelSelectionApplies ? composerSelectedModelSelection : null) ??
     composerThreadModelSelection;
   const pendingHandoffSelectionUsable = providerInstanceEntries.some(
     (entry) =>
@@ -4872,6 +4880,22 @@ export default function ChatView(props: ChatViewProps) {
                     contextWindow: activeContextWindow,
                   }}
                   taskList={detailsTaskList}
+                  model={
+                    modelLocked
+                      ? {
+                          provider: providerStatuses.find(
+                            (provider) =>
+                              provider.instanceId === activeThread.modelSelection.instanceId,
+                          ),
+                          label: providerSubagentModelLabel,
+                          effort: providerSubagentEffortLabel,
+                          speed: getSelectedModelSpeed(
+                            activeThread.modelSelection,
+                            providerSubagentCatalogModel?.capabilities?.optionDescriptors,
+                          ),
+                        }
+                      : null
+                  }
                 />
 
                 <PullRequestThreadDialogHost

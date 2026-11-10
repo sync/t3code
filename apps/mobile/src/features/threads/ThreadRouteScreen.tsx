@@ -1647,6 +1647,17 @@ function ThreadRouteContent(
               statusAccent={syncingMessages}
               environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
               originLabel={headerOriginLabel}
+              lockedModel={
+                composer.modelLocked
+                  ? {
+                      selection: selectedThread.modelSelection,
+                      provider: serverConfig?.providers.find(
+                        (provider) =>
+                          provider.instanceId === selectedThread.modelSelection.instanceId,
+                      ),
+                    }
+                  : null
+              }
               gitControls={threadGitControlProps}
               activityMenu={activityMenu}
               hasThreadCwd={selectedThreadCwd !== null}

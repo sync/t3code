@@ -83,6 +83,17 @@ function sessionNeedsLaunch(session: Pick<OrchestrationV2ProviderSession, "statu
 const EMPTY_EXTENSION_STATUSES: NonNullable<OrchestrationV2ProviderSession["extensionStatuses"]> =
   [];
 
+export function isThreadModelLocked(
+  enabled: boolean,
+  thread: Pick<EnvironmentThreadShell, "latestRun" | "itemCount" | "runtime"> | null | undefined,
+) {
+  return Boolean(
+    enabled &&
+    thread &&
+    (thread.latestRun !== null || thread.itemCount > 0 || thread.runtime !== null),
+  );
+}
+
 /** Only the selected provider's current session can supply transient extension status. */
 export function deriveProviderExtensionStatuses(
   projection:

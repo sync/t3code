@@ -50,6 +50,7 @@ export function LabsSettingsPanel() {
         <ThreadGroupTintRow />
         <BroadcastModeRow />
         {threadPopoutsSupported ? <ThreadPopoutWindowsRow /> : null}
+        <LockThreadModelRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <WorkflowsRow />
@@ -87,6 +88,27 @@ function LabsNotice() {
         </Button>
       </AlertAction>
     </Alert>
+  );
+}
+
+function LockThreadModelRow() {
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...searchableSetting("lock-thread-model")}
+      description="Keep the model and reasoning settings fixed after the first message. Show them in thread details instead of the composer. Turn this off to change them again."
+      control={
+        <Switch
+          checked={settings.lockThreadModelAfterStart}
+          onCheckedChange={(checked) =>
+            updateSettings({ lockThreadModelAfterStart: Boolean(checked) })
+          }
+          aria-label="Lock model after thread starts"
+        />
+      }
+    />
   );
 }
 

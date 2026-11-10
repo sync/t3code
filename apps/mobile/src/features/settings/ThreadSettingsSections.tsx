@@ -84,6 +84,18 @@ export function SettingsLabsRouteScreen() {
             {gt`Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.`}
           </Text>
         </View>
+        <SettingsSection title={gt`Threads`}>
+          <SettingsSwitchRow
+            icon="gearshape"
+            label={gt`Lock model after thread starts`}
+            subtitle={gt`Keep the model and reasoning settings fixed after the first message. Turn this off to change them again.`}
+            value={
+              AsyncResult.isSuccess(preferences) &&
+              preferences.value.lockThreadModelAfterStart === true
+            }
+            onValueChange={(value) => savePreferences({ lockThreadModelAfterStart: value })}
+          />
+        </SettingsSection>
         <MachineBetaSection
           title={gt`Thread groups`}
           icon="square.grid.2x2"

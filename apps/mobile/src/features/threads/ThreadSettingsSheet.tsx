@@ -88,6 +88,7 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { selectThreadModel } from "../../state/thread-model-selection";
+import { isThreadModelLocked } from "@t3tools/client-runtime/state/thread-execution";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
@@ -287,6 +288,7 @@ function SwitchRow(props: {
 }
 
 type ThreadSettingsSessionProps = {
+  readonly modelLocked?: boolean;
   readonly environmentId: EnvironmentId | null;
   readonly projectId: ProjectId | null;
   readonly cwd: string | null;
@@ -312,6 +314,7 @@ export type ExistingThreadSettingsRouteParams = {
 };
 
 type ThreadSettingsSessionValue = {
+  readonly modelLocked: boolean;
   readonly environmentId: EnvironmentId | null;
   readonly providerInstanceId?: ProviderInstanceId;
   readonly providerGroups: ReadonlyArray<ProviderGroup>;
@@ -484,10 +487,12 @@ function ThreadSettingsSessionProvider(
   );
   const appliedModel =
     providerGroups.flatMap((group) => group.models).find((option) => isApplied(option)) ?? null;
-  const displayedDescriptors = resolveProviderOptionDescriptors({
-    capabilities: appliedModel?.capabilities,
-    selections: props.selectedModel?.options,
-  });
+  const displayedDescriptors = props.modelLocked
+    ? []
+    : resolveProviderOptionDescriptors({
+        capabilities: appliedModel?.capabilities,
+        selections: props.selectedModel?.options,
+      });
   const promptTraits = getPromptControlledTraits(displayedDescriptors, props.prompt);
   // The sheet mounts when it opens, which asks again once the last answer is a few seconds old.
   const runtimeModeLimitsFor = (model: ModelOption | null) =>
@@ -514,6 +519,7 @@ function ThreadSettingsSessionProvider(
   );
 
   const applyOptionChange = (id: string, value: string | boolean) => {
+    if (props.modelLocked) return;
     const descriptor = displayedDescriptors.find((entry) => entry.id === id);
     const change =
       descriptor?.type === "select" && typeof value === "string"
@@ -545,6 +551,7 @@ function ThreadSettingsSessionProvider(
   };
 
   const pressModel = (option: ModelOption) => {
+    if (props.modelLocked) return;
     const selection = pendingModelAfterPress({
       pressed: option,
       pressedIsApplied: isApplied(option),
@@ -575,9 +582,12 @@ function ThreadSettingsSessionProvider(
   const scannedInstanceId =
     rail === FAVORITES_SECTION_KEY ? providerInstanceId : ProviderInstanceId.make(rail);
   const workspaceScan =
-    props.cwd && scannedInstanceId ? { instanceId: scannedInstanceId, cwd: props.cwd } : null;
+    !props.modelLocked && props.cwd && scannedInstanceId
+      ? { instanceId: scannedInstanceId, cwd: props.cwd }
+      : null;
 
   const value = {
+    modelLocked: props.modelLocked === true,
     environmentId,
     ...(providerInstanceId ? { providerInstanceId } : {}),
     providerGroups,
@@ -1044,7 +1054,7 @@ function ThreadSettingsMainContent(props: {
   const registry = use(RegistryContext);
   const refreshModelCatalog = useEffectEvent(() => {
     const environmentId = session.environmentId;
-    if (!environmentId) return;
+    if (session.modelLocked || !environmentId) return;
     // An older server drops the field and probes every provider.
     const config = registry.get(environmentServerConfigsAtom).get(environmentId);
     if (config?.environment.capabilities.modelCatalogRefresh !== true) return;
@@ -1083,11 +1093,15 @@ function ThreadSettingsMainContent(props: {
   const reducedMotion = useReducedMotion();
   const reduceMotionEnabled = useReduceMotionEnabled();
   const animationsReady = listLoaded && !reducedMotion && !reduceMotionEnabled;
-  const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
+  const catalogItems = session.modelLocked
+    ? []
+    : buildThreadSettingsCatalogItems(session, m, locale);
   const [height, setHeight] = useState(0);
-  const searching = session.searchQuery.trim().length > 0;
+  const searching = !session.modelLocked && session.searchQuery.trim().length > 0;
   const pinsOptions =
-    !searching && height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
+    !session.modelLocked &&
+    !searching &&
+    height >= Math.max(400, 200 + session.displayedDescriptors.length * 50);
   const showModel = !catalogItems.some(
     (item) => item.kind === "model" && session.isApplied(item.option),
   );
@@ -1096,7 +1110,10 @@ function ThreadSettingsMainContent(props: {
       ? catalogItems
       : [...catalogItems, { kind: "options", key: "options" } as const];
   const options = (
-    <ThreadSettingsOptionsItem animationsReady={animationsReady} showModel={showModel} />
+    <ThreadSettingsOptionsItem
+      animationsReady={animationsReady}
+      showModel={!session.modelLocked && showModel}
+    />
   );
   // Rows recycle without an entering fade: keyed fades remounted every row scrolled into view and
   // showed it half transparent. The list's item layout animation still moves rows on filter changes.
@@ -1177,8 +1194,12 @@ function ThreadSettingsMainContent(props: {
         { paddingTop: props.topInset, paddingBottom: props.bottomInset },
       ]}
     >
-      <ModelRail />
-      <View className="my-2 w-px bg-foreground/[0.08]" />
+      {session.modelLocked ? null : (
+        <>
+          <ModelRail />
+          <View className="my-2 w-px bg-foreground/[0.08]" />
+        </>
+      )}
       <View className="flex-1" onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
         <View className="flex-1">
           {
@@ -1203,7 +1224,7 @@ function ThreadSettingsMainContent(props: {
               maintainVisibleContentPosition={THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION}
               recycleItems
               refreshControl={
-                session.environmentId ? (
+                !session.modelLocked && session.environmentId ? (
                   <RefreshControl refreshing={isRefreshingProviders} onRefresh={refreshProviders} />
                 ) : undefined
               }
@@ -1238,13 +1259,14 @@ function ThreadSettingsModelsScreen() {
     mode: "inline",
     compactToolbar: true,
   };
-  const searchToolbarInset = useSearchToolbarInset(search);
+  const modelSearch = session.modelLocked ? undefined : search;
+  const searchToolbarInset = useSearchToolbarInset(modelSearch);
   return (
     <>
       <AppBar
         title=""
         onBack={() => navigation.goBack()}
-        search={search}
+        search={modelSearch}
         hideBarWithBottomSearch
         hideBottomBorder
       />
@@ -1295,6 +1317,11 @@ export function ExistingThreadSettingsRouteScreen({
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const modelLocked = isThreadModelLocked(
+    AsyncResult.isSuccess(preferences) && preferences.value.lockThreadModelAfterStart === true,
+    selectedThread,
+  );
 
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
@@ -1304,7 +1331,8 @@ export function ExistingThreadSettingsRouteScreen({
     selectedEnvironmentRuntime?.serverConfig ?? null,
     selectedThreadCwd,
   );
-  const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
+  const modelSelection =
+    (modelLocked ? null : draftSettings.modelSelection) ?? selectedThread.modelSelection;
   const lockedProviderInstanceId = threadAllowsProviderSwitch({
     thread: selectedThread,
     projection: structure?.projection,
@@ -1323,6 +1351,7 @@ export function ExistingThreadSettingsRouteScreen({
   return (
     <ThreadSettingsPickerScreen
       key={draftKey}
+      modelLocked={modelLocked}
       environmentId={selectedThread.environmentId}
       projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}

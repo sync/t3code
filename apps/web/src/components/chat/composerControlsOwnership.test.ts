@@ -9,6 +9,21 @@ const base = {
 };
 
 describe("resolveComposerControlsOwnership", () => {
+  it("hides the chip at the default and lets the model picker answer composer.mode", () => {
+    const result = resolveComposerControlsOwnership(base);
+    expect(result).toMatchObject({
+      accessDisplay: "hidden",
+      showModeBlock: false,
+      hiddenBlockIds: [],
+      pickerOwnsModeShortcut: true,
+    });
+    expect(resolveComposerControlsOwnership({ ...base, modelPickerHidden: true })).toMatchObject({
+      showModeBlock: true,
+      pickerOwnsModeShortcut: false,
+      accessDisplay: "label",
+    });
+  });
+
   it("shows a labelled chip that owns composer.mode when the mode differs", () => {
     const result = resolveComposerControlsOwnership({ ...base, matchesDefault: false });
     expect(result).toMatchObject({

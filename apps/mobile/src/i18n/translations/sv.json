@@ -7792,5 +7792,7 @@
   "bd119eaca90fe559": ["Loggas ut: ", ["clients"], "."],
   "33a463528e3f883a": "Oanvända parkopplingslänkar slutar också fungera.",
   "bac62ec12d456c64": "Starta med varje session",
-  "18865b1ff5d8d40d": "Annars startar agenterna den första gången de använder ett av dess verktyg. Slå på det för en server som bevakar filer eller öppnar en port."
+  "18865b1ff5d8d40d": "Annars startar agenterna den första gången de använder ett av dess verktyg. Slå på det för en server som bevakar filer eller öppnar en port.",
+  "4b62148c7c295c66": "Lock model after thread starts",
+  "a5b736ef4ff8c961": "Keep the model and reasoning settings fixed after the first message. Turn this off to change them again."
 }

@@ -2,6 +2,7 @@ import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/base
 import type { EditorId } from "@t3tools/contracts/editor";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import type { ProjectScript } from "@t3tools/contracts/project";
+import type { ServerProvider } from "@t3tools/contracts/server";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
@@ -12,9 +13,10 @@ import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
+import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
@@ -47,13 +49,17 @@ import { ThreadDetailsThreadIssueRows } from "./ThreadDetailsIssueRows";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { cn } from "../../lib/utils";
-import { SlidersHorizontalIcon } from "lucide-react";
+import { BotIcon, SlidersHorizontalIcon } from "lucide-react";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   THREAD_DETAILS_PANEL_ICON_CLASS,
   THREAD_DETAILS_PANEL_LABEL_CLASS,
+  THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS,
 } from "./threadDetailsPanelStyles";
 import { Menu, MenuPopup } from "../ui/menu";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { FastBolt } from "./EffortGlyph";
 
 interface ThreadDetailsPanelProps extends Pick<
   ComponentProps<typeof ThreadDetailsCard>,
@@ -100,6 +106,70 @@ interface ThreadDetailsPanelProps extends Pick<
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   taskList: TaskListPlan | null;
+  model: {
+    provider: ServerProvider | undefined;
+    label: string;
+    effort: string | null;
+    speed: "Fast" | "Ultrafast" | null;
+  } | null;
+}
+
+function LockedModelRow({ model }: { model: NonNullable<ThreadDetailsPanelProps["model"]> }) {
+  const gt = useGT();
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <ThreadDetailsSection
+      title={gt`Model`}
+      headingId="thread-details-model-heading"
+      showHeading={false}
+    >
+      <div className={cn(THREAD_DETAILS_PANEL_LOCKED_ROW_CLASS, "flex items-center gap-0 ps-0")}>
+        <ThreadDetailsControl
+          part="icon"
+          aria-label={gt`Model`}
+          aria-expanded={expanded}
+          className="mx-1.5"
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {model.provider ? (
+            <ProviderInstanceIcon
+              driverKind={model.provider.driver}
+              displayName={model.provider.displayName ?? model.provider.instanceId}
+              className="size-4 shrink-0"
+              iconClassName="size-4"
+            />
+          ) : (
+            <BotIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} aria-hidden />
+          )}
+        </ThreadDetailsControl>
+        {expanded ? (
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="min-w-0 truncate">{model.label}</span>
+            {model.effort ? (
+              <span className="shrink-0 text-muted-foreground">{model.effort}</span>
+            ) : null}
+            {model.speed ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span
+                      role="img"
+                      aria-label={model.speed}
+                      className="shrink-0 text-muted-foreground"
+                    />
+                  }
+                >
+                  <FastBolt ultra={model.speed === "Ultrafast"} />
+                </TooltipTrigger>
+                <TooltipPopup>{model.speed}</TooltipPopup>
+              </Tooltip>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </ThreadDetailsSection>
+  );
 }
 
 const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId) =>
@@ -363,6 +433,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           <>
             <div className="group/details-items">
               <ThreadDetailsBlocks order={order} blocks={blocks} />
+              {props.model ? (
+                <LockedModelRow
+                  key={`${props.environmentId}/${props.threadId}`}
+                  model={props.model}
+                />
+              ) : null}
 
               {/* Shown only when no section above has content, so an emptied card can be refilled.
                   `:not(:empty)` instead of `>*` makes WebKit restyle the page for each added icon. */}

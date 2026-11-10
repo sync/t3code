@@ -111,6 +111,8 @@ import { fileRoutePathSegments } from "../files/filePath";
 import { ComposerActionButton, ComposerInlineControl } from "../../components/ComposerToolbar";
 import { formatTokens } from "@t3tools/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
+import { isThreadModelLocked } from "@t3tools/client-runtime/state/thread-execution";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import {
   composerStripAttachments,
   type DraftComposerFileAttachment,
@@ -385,6 +387,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     });
   const currentModelSelection = props.selectedThread.modelSelection;
   const workspaceConfig = serverConfigForCwd(props.serverConfig, props.projectCwd);
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const modelLocked =
+    !props.isDraft &&
+    isThreadModelLocked(
+      AsyncResult.isSuccess(preferences) && preferences.value.lockThreadModelAfterStart === true,
+      props.selectedThread,
+    );
   const modelUnavailable =
     props.connectionState === "connected" &&
     isModelSelectionUnavailable(
@@ -939,7 +948,14 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     </>
   ) : null;
 
-  const modelControl = (
+  const modelControl = modelLocked ? (
+    <ComposerActionButton
+      accessibilityLabel={gt`Permissions`}
+      size={usesLargeControls ? "large" : "regular"}
+      icon="gearshape"
+      onPress={openSettings}
+    />
+  ) : (
     // Only the expanded label can truncate; shrinking the icon-only control clips the icon.
     <View className={compactEditor.isExpanded ? "min-w-0 shrink" : "shrink-0"}>
       <ComposerModelControl

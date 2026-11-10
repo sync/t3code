@@ -8048,5 +8048,7 @@
   "bd119eaca90fe559": ["サインアウトされるクライアント: ", ["clients"], "。"],
   "33a463528e3f883a": "未使用のペアリングリンクも使えなくなります。",
   "bac62ec12d456c64": "セッションごとに起動",
-  "18865b1ff5d8d40d": "オフの場合、エージェントがツールを初めて使うときに起動します。ファイルを監視するサーバーやポートを開くサーバーではオンにしてください。"
+  "18865b1ff5d8d40d": "オフの場合、エージェントがツールを初めて使うときに起動します。ファイルを監視するサーバーやポートを開くサーバーではオンにしてください。",
+  "4b62148c7c295c66": "Lock model after thread starts",
+  "a5b736ef4ff8c961": "Keep the model and reasoning settings fixed after the first message. Turn this off to change them again."
 }
