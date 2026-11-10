@@ -164,6 +164,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`start from remote`,
   ],
   SettingsLabs: [
+    "lock model after thread starts",
+    "reasoning effort provider readonly composer",
     msg({ context: "settings search keyword" })`beta`,
     msg({ context: "settings search keyword" })`linked environments`,
     msg({ context: "settings search keyword" })`link machine`,

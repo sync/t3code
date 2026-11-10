@@ -311,6 +311,7 @@ function Panel({
               ? state.folder
               : null
         }
+        model={null}
         isServerThread={draftEnvMode === undefined}
         activeProjectName={state.workspaceRoot === SCRATCH_ROOT ? "No project" : "plain"}
         activeProjectScripts={withScripts ? [] : undefined}
