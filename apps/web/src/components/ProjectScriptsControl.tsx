@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { isProjectDeviceRunScript } from "@t3tools/shared/projectDeviceRun";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -236,26 +237,28 @@ export default function ProjectScriptsControl({
                   <MenuShortcut className="ms-0">{shortcutLabel}</MenuShortcut>
                 </span>
               )}
-              <span className="absolute right-0 top-1/2 flex -translate-y-1/2 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:opacity-100 group-focus-visible:pointer-events-auto">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  className="size-6"
-                  aria-label={gt`Edit ${{ name: script.name }}`}
-                  onPointerDown={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                  }}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openEditDialog(script);
-                  }}
-                >
-                  <SettingsIcon className="size-3.5" />
-                </Button>
-              </span>
+              {!isProjectDeviceRunScript(script) && (
+                <span className="absolute right-0 top-1/2 flex -translate-y-1/2 opacity-0 pointer-events-none transition-opacity group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:opacity-100 group-focus-visible:pointer-events-auto">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="size-6"
+                    aria-label={gt`Edit ${{ name: script.name }}`}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                    }}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      openEditDialog(script);
+                    }}
+                  >
+                    <SettingsIcon className="size-3.5" />
+                  </Button>
+                </span>
+              )}
             </span>
           </MenuItem>
         );
@@ -286,7 +289,11 @@ export default function ProjectScriptsControl({
                 part="primary"
                 panel={isPanel}
                 className={isPanel ? undefined : "w-7 sm:w-6 @3xl/header-actions:w-auto!"}
-                aria-label={gt`Run ${{ name: primaryScript.name }}`}
+                aria-label={
+                  isProjectDeviceRunScript(primaryScript)
+                    ? primaryScript.name
+                    : gt`Run ${{ name: primaryScript.name }}`
+                }
                 // Tooltip replaces the button data-slot, so toolbar theming needs a separate hook.
                 data-toolbar-control=""
                 aria-disabled={!onRunScript || undefined}
@@ -295,7 +302,9 @@ export default function ProjectScriptsControl({
             }
             label={
               onRunScript
-                ? gt`Run ${{ name: primaryScript.name }}`
+                ? isProjectDeviceRunScript(primaryScript)
+                  ? primaryScript.name
+                  : gt`Run ${{ name: primaryScript.name }}`
                 : gt`Pair this client again with permission to run terminal commands.`
             }
           >
@@ -449,7 +458,7 @@ export default function ProjectScriptsControl({
       <ProjectScriptEditorDialog
         environmentId={environmentId}
         request={editorRequest}
-        scripts={scripts}
+        scripts={scripts.filter((script) => !isProjectDeviceRunScript(script))}
         onSubmit={submitScript}
         onDelete={(scriptId) => void onDeleteScript(scriptId)}
         onClose={() => setEditorRequest(null)}

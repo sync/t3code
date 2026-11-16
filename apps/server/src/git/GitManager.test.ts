@@ -706,7 +706,10 @@ function makeManager(input?: {
   textGeneration?: Partial<FakeGitTextGeneration>;
   providers?: ReadonlyArray<ServerProvider>;
   serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
-  setupScriptRunner?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"];
+  setupScriptRunner?: Pick<
+    ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"],
+    "runForThread"
+  >;
   defaultBranchRead?: Deferred.Deferred<void>;
   gitCommands?: string[];
   gitSpawnGate?: {
@@ -832,12 +835,12 @@ function makeManager(input?: {
     Layer.succeed(TextGeneration.TextGeneration, textGeneration),
     pullRequestServiceTestLayer(input?.pullRequests),
     layerProviderRegistry,
-    Layer.succeed(
-      ProjectSetupScriptRunner.ProjectSetupScriptRunner,
-      input?.setupScriptRunner ?? {
+    Layer.succeed(ProjectSetupScriptRunner.ProjectSetupScriptRunner, {
+      launchScriptTerminal: () => Effect.die("unused"),
+      ...(input?.setupScriptRunner ?? {
         runForThread: () => Effect.succeed({ status: "no-script" as const }),
-      },
-    ),
+      }),
+    }),
     layerServerSettings,
   ).pipe(
     Layer.provideMerge(layerSourceControlRegistry),

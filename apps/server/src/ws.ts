@@ -307,6 +307,7 @@ import { assertCheckoutIdle } from "./git/sharedCheckoutGuard.ts";
 import { refreshPushedPullRequests } from "./git/refreshPushedPullRequests.ts";
 import { linkCreatedPullRequest } from "./git/linkCreatedPullRequest.ts";
 import * as ReviewService from "./review/ReviewService.ts";
+import * as ProjectDeviceRunner from "./project/ProjectDeviceRunner.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
@@ -3505,6 +3506,7 @@ const layerWsRpc = (
         const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
         const pullRequestSync = yield* PullRequestSyncReactor.PullRequestSyncReactor;
         const deviceService = yield* DeviceService.DeviceService;
+        const projectDeviceRunner = yield* ProjectDeviceRunner.ProjectDeviceRunner;
         const orchestrationEngine = yield* Orchestrator.OrchestratorV2;
         const random = yield* SecureRandom.SecureRandom;
         const serverCommandId = (tag: string) =>
@@ -5111,6 +5113,7 @@ const layerWsRpc = (
             threadWorkspaceRoot(input.threadId).pipe(
               Effect.flatMap((workspaceRoot) => deviceService.open(input, { workspaceRoot })),
             ),
+          [WS_METHODS.deviceRunProject]: projectDeviceRunner.run,
           [WS_METHODS.deviceClose]: (input) => deviceService.close(input),
           [WS_METHODS.deviceShutdown]: (input) => deviceService.shutdown(input),
           [WS_METHODS.deviceDetail]: (input) => deviceService.detail(input),

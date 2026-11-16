@@ -126,6 +126,7 @@ import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 const layerProjectSetupScriptRunnerNoScript = Layer.succeed(
   ProjectSetupScriptRunner.ProjectSetupScriptRunner,
   {
+    launchScriptTerminal: () => Effect.die("unused"),
     runForThread: () => Effect.succeed({ status: "no-script" }),
   },
 );

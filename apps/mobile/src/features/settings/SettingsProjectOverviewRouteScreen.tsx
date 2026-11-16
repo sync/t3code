@@ -1,5 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, T, useGT, plural, part } from "gt-react-native";
+import { ProjectDeviceRunSettings } from "./ProjectDeviceRunSettings";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -413,6 +414,8 @@ function ProjectOverviewContent(props: {
           />
         </SettingsSection>
       ) : null}
+
+      <ProjectDeviceRunSettings members={props.members} environments={props.environments} />
 
       <SettingsSection title={gt`Checkouts`}>
         {props.members.map((member, index) => {

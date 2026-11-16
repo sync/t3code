@@ -1,6 +1,7 @@
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { linkOriginIsFenced } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectScript } from "@t3tools/contracts/project";
+import type { TerminalError, TerminalOpenInput } from "@t3tools/contracts/terminal";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import {
   projectScriptRuntimeEnv,
@@ -132,12 +133,26 @@ export const ProjectSetupScriptRunnerError = Schema.Union([
 ]);
 export type ProjectSetupScriptRunnerError = typeof ProjectSetupScriptRunnerError.Type;
 
+type ScriptTerminalInput = Pick<TerminalOpenInput, "threadId" | "cwd" | "worktreePath" | "env"> & {
+  readonly canWriteCommand?: ProjectSetupScriptRunnerInput["canWriteCommand"];
+  readonly trigger?: "setup" | "settle";
+  readonly terminalId: string;
+  readonly script: ProjectScript;
+  readonly observeCompletion?: ProjectSetupScriptRunnerInput["observeCompletion"];
+};
+
 export class ProjectSetupScriptRunner extends Context.Service<
   ProjectSetupScriptRunner,
   {
     readonly runForThread: (
       input: ProjectSetupScriptRunnerInput,
     ) => Effect.Effect<ProjectSetupScriptRunnerResult, ProjectSetupScriptRunnerError>;
+    readonly launchScriptTerminal: (
+      input: ScriptTerminalInput,
+    ) => Effect.Effect<
+      ProjectSetupScriptRunnerResultStarted,
+      TerminalError | ProjectSetupScriptUnsupportedShellError
+    >;
   }
 >()("t3/project/ProjectSetupScriptRunner") {}
 
@@ -560,7 +575,6 @@ export const make = Effect.gen(function* () {
         ),
       );
     }
-    const cwd = input.worktreePath;
     const env = {
       ...projectScriptRuntimeEnv({
         project: { cwd: project.workspaceRoot },
@@ -570,188 +584,214 @@ export const make = Effect.gen(function* () {
       COLORTERM: "",
       // Project scripts keep the default shell; the preference is for interactive terminals only.
       T3CODE_TERMINAL_SHELL: "",
+      NO_COLOR: "1",
+      FORCE_COLOR: "0",
     };
-    const observe = input.observeCompletion;
-    const completionToken = observe ? (yield* random.uuidV4()).replaceAll("-", "") : null;
-    const echoedWrapperLines: string[] = [];
-    // Subscribe before opening so neither startup activity nor the sentinel can race the listeners.
-    const observed =
-      observe && completionToken
-        ? yield* observeTerminalCompletion({
-            threadId: input.threadId,
-            terminalId,
-            sentinel: completionSentinel(completionToken),
-            sentinelPattern: completionSentinelPattern(completionToken),
-            echoedWrapperLines,
-            onOutputLine: observe.onOutputLine,
-          })
-        : undefined;
-    const readiness = yield* watchShellReadiness({
+    return yield* launchScriptTerminal({
       threadId: input.threadId,
       terminalId,
-      onStartupPrompt: observed?.flushPartialLine ?? Effect.void,
-    });
-    const { completionShell, commandLine, shellPid } = yield* Effect.gen(function* () {
-      const opened = yield* terminalManager
-        .open(
-          {
-            threadId: input.threadId,
-            terminalId,
-            stopOnSettle: script.stopOnSettle ?? false,
-            cwd,
-            worktreePath: input.worktreePath,
-            env: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" },
-          },
-          { closeOnInterrupt: true },
-        )
-        .pipe(
-          Effect.zipWith(
-            terminalManager
-              .getShell({ threadId: input.threadId, terminalId })
-              .pipe(Effect.catchTags({ TerminalNotRunningError: () => Effect.succeed(null) })),
-            (snapshot, shell) => ({ shell, pid: snapshot.pid }),
-          ),
-          Effect.mapError(
-            (cause) =>
-              new ProjectSetupScriptOperationError({
-                ...errorContext,
-                operation: "openTerminal",
-                cause,
-              }),
-          ),
-        );
-      const { shell } = opened;
-      if (shell === null) {
-        yield* observed?.abandon() ?? Effect.void;
-        return { completionShell: null, commandLine: null, shellPid: null };
-      }
-      const completionShell = resolveCompletionShell(shell);
-      let commandLine = script.command;
-      if (observe && completionToken) {
-        if (completionShell === null) {
-          yield* terminalManager.closeIdle({ threadId: input.threadId, terminalId });
-          return yield* new ProjectSetupScriptUnsupportedShellError({ shell });
-        }
-        commandLine = wrapCommandForCompletion(
-          script.command,
-          completionShell,
-          completionSentinel(completionToken),
-        );
-      }
-      echoedWrapperLines.push(...commandLine.split("\r").filter((line) => line.length > 0));
-      return { completionShell, commandLine, shellPid: opened.pid };
+      cwd: input.worktreePath,
+      worktreePath: input.worktreePath,
+      script,
+      env,
+      observeCompletion: input.observeCompletion,
+      canWriteCommand: input.canWriteCommand,
+      trigger,
     }).pipe(
-      Effect.onError(() =>
-        Effect.sync(() => {
-          observed?.unsubscribe();
-          readiness.unsubscribe();
-        }),
+      Effect.mapError((cause) =>
+        cause._tag === "ProjectSetupScriptUnsupportedShellError"
+          ? cause
+          : new ProjectSetupScriptOperationError({
+              ...errorContext,
+              operation: "openTerminal",
+              cause,
+            }),
       ),
     );
-
-    // Return once the terminal exists so callers can show it while a startup prompt waits.
-    // PowerShell and cmd have no line-editor signal.
-    const commandWriter = yield* (
-      completionShell === "powershell" || completionShell === null
-        ? Effect.succeed("ready" as const)
-        : readiness.wait.pipe(
-            Effect.tap((shell) =>
-              shell === "ready" ? (observed?.expectLineEditor ?? Effect.void) : Effect.void,
-            ),
-          )
-    ).pipe(
-      Effect.flatMap(
-        Effect.fnUntraced(function* (shell) {
-          if (shell === "exited" || commandLine === null) return false;
-          const writeInput = {
-            threadId: input.threadId,
-            terminalId,
-            // A shell that exited before this write would otherwise drop it without an error.
-            ...(shellPid === null ? {} : { expectedPid: shellPid }),
-            // A live line editor takes the whole line as one paste, so line-editor plugins
-            // (zsh-autopair) cannot rewrite typed keys and macOS zsh cannot garble long multiline input.
-            data:
-              shell === "ready" && completionShell === "posix"
-                ? `\x1b[200~ ${commandLine.replaceAll("\r", "\n")}\x1b[201~\r`
-                : projectScriptTerminalInput(commandLine),
-          };
-          if (input.canWriteCommand === undefined) {
-            yield* terminalManager.write(writeInput);
-            return true;
-          }
-          const written = yield* terminalManager.writeAuthorized(writeInput, input.canWriteCommand);
-          if (!written) yield* observed?.abandon(true) ?? Effect.void;
-          return written;
-        }),
-      ),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("project script command was not written", {
-          ...errorContext,
-          terminalId,
-          cause,
-        }).pipe(Effect.andThen(observed?.abandon() ?? Effect.void), Effect.as(false)),
-      ),
-      Effect.ensuring(Effect.sync(() => readiness.unsubscribe())),
-      Effect.forkIn(serviceScope),
-    );
-
-    const completion = observed?.completion.pipe(
-      Effect.onInterrupt(() =>
-        Fiber.interrupt(commandWriter).pipe(
-          Effect.andThen(Effect.sync(() => readiness.unsubscribe())),
-          Effect.andThen(
-            shellPid === null
-              ? Effect.void
-              : terminalManager.close({
-                  threadId: input.threadId,
-                  terminalId,
-                  expectedPid: shellPid,
-                }),
-          ),
-          Effect.ignore,
-        ),
-      ),
-      Effect.tap(({ exitCode }) => {
-        if (exitCode !== 0 || shellPid === null) return Effect.void;
-        // Nothing closes a settle shell later, so a prompt hook still running (a git prompt)
-        // must not fail an idle check and leave it holding the settled worktree.
-        if (trigger === "settle") {
-          return terminalManager
-            .close({ threadId: input.threadId, terminalId, expectedPid: shellPid })
-            .pipe(
-              Effect.catch((error) =>
-                Effect.logWarning("failed to close settle script terminal", {
-                  ...errorContext,
-                  terminalId,
-                  error: error.message,
-                }),
-              ),
-            );
-        }
-        return terminalManager.closeIdle({
-          threadId: input.threadId,
-          terminalId,
-          expectedPid: shellPid,
-        });
-      }),
-    );
-
-    return {
-      status: "started",
-      scriptId: script.id,
-      scriptName: script.name,
-      scriptCommand: script.command,
-      terminalId,
-      cwd,
-      async: script.async !== false,
-      ...(completion ? { completion } : {}),
-      commandWritten: Fiber.await(commandWriter).pipe(
-        Effect.map((exit) => Exit.isSuccess(exit) && exit.value),
-      ),
-    } as const;
   });
 
-  return ProjectSetupScriptRunner.of({ runForThread });
+  const launchScriptTerminal = Effect.fn("ProjectSetupScriptRunner.launchScriptTerminal")(
+    function* (input: ScriptTerminalInput) {
+      const { script, terminalId, cwd } = input;
+      const observe = input.observeCompletion;
+      const completionToken = observe ? (yield* random.uuidV4()).replaceAll("-", "") : null;
+      const echoedWrapperLines: string[] = [];
+      // Subscribe before opening so neither startup activity nor the sentinel can race the listeners.
+      const observed =
+        observe && completionToken
+          ? yield* observeTerminalCompletion({
+              threadId: input.threadId,
+              terminalId,
+              sentinel: completionSentinel(completionToken),
+              sentinelPattern: completionSentinelPattern(completionToken),
+              echoedWrapperLines,
+              onOutputLine: observe.onOutputLine,
+            })
+          : undefined;
+      const readiness = yield* watchShellReadiness({
+        threadId: input.threadId,
+        terminalId,
+        onStartupPrompt: observed?.flushPartialLine ?? Effect.void,
+      });
+      const { completionShell, commandLine, shellPid } = yield* Effect.gen(function* () {
+        const opened = yield* terminalManager
+          .open(
+            {
+              threadId: input.threadId,
+              terminalId,
+              stopOnSettle: script.stopOnSettle ?? false,
+              cwd,
+              worktreePath: input.worktreePath,
+              env: input.env,
+            },
+            { closeOnInterrupt: true },
+          )
+          .pipe(
+            Effect.zipWith(
+              terminalManager
+                .getShell({ threadId: input.threadId, terminalId })
+                .pipe(Effect.catchTags({ TerminalNotRunningError: () => Effect.succeed(null) })),
+              (snapshot, shell) => ({ shell, pid: snapshot.pid }),
+            ),
+          );
+        const { shell } = opened;
+        if (shell === null) {
+          yield* observed?.abandon() ?? Effect.void;
+          return { completionShell: null, commandLine: null, shellPid: null };
+        }
+        const completionShell = resolveCompletionShell(shell);
+        let commandLine = script.command;
+        if (observe && completionToken) {
+          if (completionShell === null) {
+            yield* terminalManager.closeIdle({ threadId: input.threadId, terminalId });
+            return yield* new ProjectSetupScriptUnsupportedShellError({ shell });
+          }
+          commandLine = wrapCommandForCompletion(
+            script.command,
+            completionShell,
+            completionSentinel(completionToken),
+          );
+        }
+        echoedWrapperLines.push(...commandLine.split("\r").filter((line) => line.length > 0));
+        return { completionShell, commandLine, shellPid: opened.pid };
+      }).pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            observed?.unsubscribe();
+            readiness.unsubscribe();
+          }),
+        ),
+      );
+
+      // Return once the terminal exists so callers can show it while a startup prompt waits.
+      // PowerShell and cmd have no line-editor signal.
+      const commandWriter = yield* (
+        completionShell === "powershell" || completionShell === null
+          ? Effect.succeed("ready" as const)
+          : readiness.wait.pipe(
+              Effect.tap((shell) =>
+                shell === "ready" ? (observed?.expectLineEditor ?? Effect.void) : Effect.void,
+              ),
+            )
+      ).pipe(
+        Effect.flatMap(
+          Effect.fnUntraced(function* (shell) {
+            if (shell === "exited" || commandLine === null) return false;
+            const writeInput = {
+              threadId: input.threadId,
+              terminalId,
+              // A shell that exited before this write would otherwise drop it without an error.
+              ...(shellPid === null ? {} : { expectedPid: shellPid }),
+              // A live line editor takes the whole line as one paste, so line-editor plugins
+              // (zsh-autopair) cannot rewrite typed keys and macOS zsh cannot garble long multiline input.
+              data:
+                shell === "ready" && completionShell === "posix"
+                  ? `\x1b[200~ ${commandLine.replaceAll("\r", "\n")}\x1b[201~\r`
+                  : projectScriptTerminalInput(commandLine),
+            };
+            if (input.canWriteCommand === undefined) {
+              yield* terminalManager.write(writeInput);
+              return true;
+            }
+            const written = yield* terminalManager.writeAuthorized(
+              writeInput,
+              input.canWriteCommand,
+            );
+            if (!written) yield* observed?.abandon(true) ?? Effect.void;
+            return written;
+          }),
+        ),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("project script command was not written", {
+            threadId: input.threadId,
+            cwd,
+            terminalId,
+            cause,
+          }).pipe(Effect.andThen(observed?.abandon() ?? Effect.void), Effect.as(false)),
+        ),
+        Effect.ensuring(Effect.sync(() => readiness.unsubscribe())),
+        Effect.forkIn(serviceScope),
+      );
+
+      const completion = observed?.completion.pipe(
+        Effect.onInterrupt(() =>
+          Fiber.interrupt(commandWriter).pipe(
+            Effect.andThen(Effect.sync(() => readiness.unsubscribe())),
+            Effect.andThen(
+              shellPid === null
+                ? Effect.void
+                : terminalManager.close({
+                    threadId: input.threadId,
+                    terminalId,
+                    expectedPid: shellPid,
+                  }),
+            ),
+            Effect.ignore,
+          ),
+        ),
+        Effect.tap(({ exitCode }) => {
+          if (exitCode !== 0 || shellPid === null) return Effect.void;
+          // Nothing closes a settle shell later, so a prompt hook still running (a git prompt)
+          // must not fail an idle check and leave it holding the settled worktree.
+          if (input.trigger === "settle") {
+            return terminalManager
+              .close({ threadId: input.threadId, terminalId, expectedPid: shellPid })
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning("failed to close settle script terminal", {
+                    threadId: input.threadId,
+                    cwd,
+                    terminalId,
+                    error: error.message,
+                  }),
+                ),
+              );
+          }
+          return terminalManager.closeIdle({
+            threadId: input.threadId,
+            terminalId,
+            expectedPid: shellPid,
+          });
+        }),
+      );
+
+      return {
+        status: "started",
+        scriptId: script.id,
+        scriptName: script.name,
+        scriptCommand: script.command,
+        terminalId,
+        cwd,
+        async: script.async !== false,
+        ...(completion ? { completion } : {}),
+        commandWritten: Fiber.await(commandWriter).pipe(
+          Effect.map((exit) => Exit.isSuccess(exit) && exit.value),
+        ),
+      } as const;
+    },
+  );
+
+  return ProjectSetupScriptRunner.of({ runForThread, launchScriptTerminal });
 });
 
 export const layer = Layer.effect(ProjectSetupScriptRunner, make);

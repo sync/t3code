@@ -64,6 +64,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import { advertisedJsonSchema } from "./advertisedJsonSchema.ts";
 import * as McpClientInput from "./McpClientInput.ts";
+import * as ProjectDeviceRunner from "../project/ProjectDeviceRunner.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
@@ -1965,6 +1966,11 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         ),
       ).pipe(
         Layer.provide(layerDevice),
+        Layer.provide(
+          Layer.succeed(ProjectDeviceRunner.ProjectDeviceRunner, {
+            run: () => Effect.die("unused"),
+          }),
+        ),
         Layer.provide(layerLiveThreadShell),
         Layer.provide(makeLayerMcpSupport("t3-mcp-proxy-test-")),
         Layer.provide(Layer.succeedContext(registryContext)),
@@ -2053,6 +2059,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "device_close",
         "device_list",
         "device_open",
+        "device_run_project",
         "device_screenshot",
         "oversized_budget_tool",
         "preview_open",
@@ -2174,6 +2181,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         "device_close",
         "device_list",
         "device_open",
+        "device_run_project",
         "device_screenshot",
         "oversized_budget_tool",
         "preview_open",
