@@ -69,3 +69,39 @@ Choose **On webhook** as a task's schedule to trigger runs from external service
 - **Deduplication & coalescing**: Set a **Duplicate request key** (e.g. `{{headers.delivery-id}}`; ignores repeats for 7 days) or a **Coalesce key** with a 10–3600s window (default 120s; runs once with the latest payload when the window closes). Coalesced updates are rate-limited to 60/min (`HTTP 429`).
 - **Offline delivery**: By default, offline environments return an error. Enable **Settings → Sharing & access → Hold webhooks while offline** to buffer T3 Connect webhooks for up to 24 hours, and optionally set **Skip requests older than** on the task.
 - **Debugging**: Open **Deliveries** from a task's menu (web/desktop) to inspect recent payloads and rendered prompts.
+
+## Run on device
+
+Select a project in **Settings → Projects**, turn on **Enable run on device**, and enter an iOS
+or Android build command. In a thread, choose **Run on iOS** or **Run on Android** from Actions,
+select a local simulator or emulator, and optionally enter a port. An empty port uses 8081;
+an empty build command hides that platform's action.
+
+Stopped devices start before the build runs. Commands run from the thread's checkout or worktree
+and receive `SELECTED_DEVICE_ID`, `SELECTED_DEVICE_NAME`, and `SELECTED_PORT` as environment
+variables. The ID is the iOS simulator UUID or the running Android device serial. Expo's Android
+`--device` option expects the name instead. For example:
+
+```sh
+cd apps/mobile
+APP_ENV=sandbox pnpm expo run:ios --scheme 'Zip Sandbox' \
+  --device "${SELECTED_DEVICE_ID}" --port "${SELECTED_PORT}" ../..
+```
+
+For Expo Android, use `--device "${SELECTED_DEVICE_NAME}"`:
+
+```sh
+cd apps/mobile
+APP_ENV=sandbox pnpm expo run:android --variant standardSandboxDebug \
+  --app-id co.zip.sandbox.debug --device "${SELECTED_DEVICE_NAME}" \
+  --port "${SELECTED_PORT}" ../..
+```
+
+Enable **Use devices** in Settings → Devices first. The picker uses devices local to the thread's
+environment, so a thread on a remote Mac uses that Mac's devices. Simlock pools, SSH device sources,
+and physical devices are excluded.
+
+With **Agent device access** enabled, an agent in a full-access thread in default mode can run
+the same saved command. Ask it to “Use T3's Run on Android action on Resizable, port 8082”
+(or name an iOS simulator). It can use `device_list` to find the device and `device_run_project`
+to start the build. The tool returns the build terminal, not the build result.
