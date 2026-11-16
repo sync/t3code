@@ -6,7 +6,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { act, render as renderUi } from "../../../test/render";
+import { act, fakeTimers, render as renderUi } from "../../../test/render";
 import { OwnerWindowContext } from "../../lib/ownerWindow";
 import type { RemoteOpenState } from "../../remoteOpen";
 
@@ -158,12 +158,18 @@ async function setup() {
     return event;
   }
 
-  function FavoriteEditorFallback({ openInCwd = "/work/project" }: { openInCwd?: string }) {
+  function FavoriteEditorFallback({
+    availableEditors = editors,
+    openInCwd = "/work/project",
+  }: {
+    availableEditors?: readonly EditorId[];
+    openInCwd?: string;
+  }) {
     useOpenFavoriteEditorShortcut({
       enabled: true,
       environmentId: selected,
       keybindings: DEFAULT_RESOLVED_KEYBINDINGS,
-      availableEditors: editors,
+      availableEditors,
       openInCwd,
     });
     return null;
@@ -279,6 +285,7 @@ describe("thread pop-out windows", () => {
       await screen.rerender(
         <>
           <OpenInPicker
+            mode="project"
             environmentId={selected}
             openFavoriteEditorShortcutLabel={null}
             availableEditors={editors}
@@ -289,6 +296,7 @@ describe("thread pop-out windows", () => {
           {createPortal(
             <OwnerWindowContext value={popoutWindow!}>
               <OpenInPicker
+                mode="file"
                 environmentId={selected}
                 openFavoriteEditorShortcutLabel={null}
                 availableEditors={editors}
@@ -342,5 +350,45 @@ describe("thread pop-out windows", () => {
       environmentId: selected,
       input: { cwd: "/work/main-project", editor: "vscode", position: {} },
     });
+  });
+});
+
+describe("remote project apps", () => {
+  it("opens Tower on the destination host from the picker and fallback without an SSH route", async () => {
+    await using fixture = await setup();
+    const {
+      screen,
+      renderPicker,
+      byLabel,
+      menuItems,
+      click,
+      pressOpenFavorite,
+      FavoriteEditorFallback,
+    } = fixture;
+    state.remote = { mode: "remote-unavailable" };
+    state.clientEditors = [];
+    state.allowed.add(selected);
+    await renderPicker(["tower"]);
+    using _timers = fakeTimers();
+    await click(byLabel("Choose project app"));
+    await vi.waitFor(() => expect(menuItems().map((item) => item.textContent)).toEqual(["Tower"]));
+    await click(menuItems()[0]!);
+    expect(state.run).toHaveBeenLastCalledWith({
+      environmentId: selected,
+      input: { cwd: "/work/project", editor: "tower", position: {} },
+    });
+    await act(async () => screen.rerender(<FavoriteEditorFallback availableEditors={["tower"]} />));
+    expect((await pressOpenFavorite()).defaultPrevented).toBe(true);
+    expect(state.run).toHaveBeenCalledTimes(2);
+    expect(state.openUrl).not.toHaveBeenCalled();
+    state.allowed.delete(selected);
+    await renderPicker(["tower"]);
+    expect(fixture.primaryButton().disabled).toBe(true);
+    await pressOpenFavorite();
+    expect(state.run).toHaveBeenCalledTimes(2);
+    await act(async () => vi.runAllTimers());
+    for (const region of document.querySelectorAll('body > [aria-live="polite"]')) {
+      region.textContent = "";
+    }
   });
 });

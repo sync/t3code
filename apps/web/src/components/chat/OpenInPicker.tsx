@@ -11,6 +11,7 @@ import { OPEN_FAVORITE_EDITOR_ATTRIBUTE } from "./OpenInPickerShortcut";
 import {
   availableFileEditors,
   availableProjectOpeners,
+  isHostProjectOpener,
   usePreferredEditor,
   usePreferredProjectOpener,
 } from "../../editorPreferences";
@@ -105,10 +106,10 @@ export const OpenInPicker = memo(function OpenInPicker({
   const remote = useRemoteOpenState(environmentId);
   const canOperateHost = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const isHostEditorDenied = remote.mode === "local-exec" && !canOperateHost;
-  const canOpenGhostty =
-    mode === "project" && canOperateHost && availableEditors.includes("ghostty");
+  const hostProjectOpeners =
+    mode === "project" && canOperateHost ? availableEditors.filter(isHostProjectOpener) : [];
   const canOpenEditor =
-    (remote.mode !== "remote-unavailable" || canOpenGhostty) && !isHostEditorDenied;
+    (remote.mode !== "remote-unavailable" || hostProjectOpeners.length > 0) && !isHostEditorDenied;
   const [menuOpen, setMenuOpen] = useComposerMenuState(isHostEditorDenied);
   const remoteCapableEditors = useRemoteCapableEditors();
   const [remoteHintSeen, markRemoteHintSeen] = useRemoteOpenHint();
@@ -116,15 +117,13 @@ export const OpenInPicker = memo(function OpenInPicker({
     environmentCatalog.catalogValueAtom,
     (catalog) => catalog.entries.get(environmentId)?.target.label ?? null,
   );
-  // Remote editors run on the viewing machine; Ghostty opens on the environment host.
+  // Remote editors run on the viewing machine; project-only apps open on the environment host.
   const effectiveEditors =
     remote.mode === "local-exec"
       ? availableEditors
-      : remote.mode === "remote-unavailable" && canOpenGhostty
-        ? ["ghostty" as const]
-        : canOpenGhostty
-          ? [...remoteCapableEditors, "ghostty" as const]
-          : remoteCapableEditors;
+      : remote.mode === "remote-unavailable"
+        ? hostProjectOpeners
+        : [...remoteCapableEditors, ...hostProjectOpeners];
   const [preferredFileEditor, setPreferredFileEditor] = usePreferredEditor(effectiveEditors);
   const [preferredProjectOpener, setPreferredProjectOpener] =
     usePreferredProjectOpener(effectiveEditors);
@@ -138,8 +137,8 @@ export const OpenInPicker = memo(function OpenInPicker({
     if (!openInCwd) return false;
     const editor = editorId ?? preferredEditor;
     if (!editor || isEditorUnavailable(editor)) return false;
-    if (editor !== "ghostty" && remote.mode === "remote-unavailable") return false;
-    if (editor !== "ghostty" && remote.mode === "remote-links") {
+    if (!isHostProjectOpener(editor) && remote.mode === "remote-unavailable") return false;
+    if (!isHostProjectOpener(editor) && remote.mode === "remote-links") {
       const url = buildRemoteOpenUrl({
         editor,
         ...remote.host,
@@ -195,7 +194,7 @@ export const OpenInPicker = memo(function OpenInPicker({
 
   const editorItems = (
     <>
-      {unavailableReason !== null && !canOpenGhostty ? (
+      {unavailableReason !== null && hostProjectOpeners.length === 0 ? (
         <MenuItem disabled>{unavailableReason}</MenuItem>
       ) : (
         <>
@@ -213,7 +212,7 @@ export const OpenInPicker = memo(function OpenInPicker({
               disabled={
                 !openInCwd ||
                 isEditorUnavailable(value) ||
-                (value === "ghostty"
+                (isHostProjectOpener(value)
                   ? !canOperateHost
                   : !canOpenEditor || remote.mode === "remote-unavailable")
               }
@@ -228,21 +227,20 @@ export const OpenInPicker = memo(function OpenInPicker({
             >
               <Icon aria-hidden="true" className={getOpenInIconClass(kind)} />
               <MenuItemLabel>{label}</MenuItemLabel>
-              {mode === "project" &&
-                enableShortcut &&
-                value === preferredEditor &&
-                openFavoriteEditorShortcutLabel && (
-                  <MenuShortcut>{openFavoriteEditorShortcutLabel}</MenuShortcut>
-                )}
+              {enableShortcut && value === preferredEditor && openFavoriteEditorShortcutLabel && (
+                <MenuShortcut>{openFavoriteEditorShortcutLabel}</MenuShortcut>
+              )}
             </MenuItem>
           ))}
-          {remote.mode === "remote-links" && preferredEditor !== "ghostty" && !remoteHintSeen && (
-            <MenuItem disabled>
-              {environmentLabel !== null
-                ? gt`Opens over SSH. Needs your key on ${{ environment: environmentLabel }}`
-                : gt`Opens over SSH. Needs your key on this machine`}
-            </MenuItem>
-          )}
+          {remote.mode === "remote-links" &&
+            !isHostProjectOpener(preferredEditor) &&
+            !remoteHintSeen && (
+              <MenuItem disabled>
+                {environmentLabel !== null
+                  ? gt`Opens over SSH. Needs your key on ${{ environment: environmentLabel }}`
+                  : gt`Opens over SSH. Needs your key on this machine`}
+              </MenuItem>
+            )}
         </>
       )}
     </>
@@ -265,9 +263,7 @@ export const OpenInPicker = memo(function OpenInPicker({
       disabled={
         !preferredEditor || !openInCwd || !canOpenEditor || isEditorUnavailable(preferredEditor)
       }
-      {...(mode === "project" && enableShortcut && !backgroundThread
-        ? { [OPEN_FAVORITE_EDITOR_ATTRIBUTE]: "" }
-        : {})}
+      {...(enableShortcut && !backgroundThread ? { [OPEN_FAVORITE_EDITOR_ATTRIBUTE]: "" } : {})}
       onClick={() => {
         if (!preferredEditor) return;
         const label = editorLabelForPlatform(preferredEditor, navigator.platform, messages);
