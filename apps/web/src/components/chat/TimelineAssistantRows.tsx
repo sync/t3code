@@ -6,6 +6,10 @@ import {
   readAloudHighlightRoot,
 } from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
+import {
+  codexWebCitationSources,
+  renderCodexWebCitationsAsMarkdown,
+} from "@t3tools/shared/codexWebCitations";
 import { MessageId, type TurnItemId } from "@t3tools/contracts/baseSchemas";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import {
@@ -37,6 +41,8 @@ import { TimelineRowCtx, TimelineRowActivityCtx, type TimelineRow } from "./time
 import { MESSAGE_HEADING_LEVEL, MessageAuthorHeading } from "./TimelineRowParts";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
+const NO_CITATION_ITEMS: ReturnType<typeof readThreadTurnItems> = [];
+
 export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
@@ -47,6 +53,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   );
   const text = liveText ?? row.message.text;
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
+  const citationItems =
+    text.includes("\ue200") && ctx.threadRef
+      ? readThreadTurnItems(ctx.threadRef)
+      : NO_CITATION_ITEMS;
+  const citationSources = codexWebCitationSources(citationItems, row.projectedItem?.item);
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
 
@@ -73,7 +84,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             listRef={ctx.listRef}
           >
             <ChatMarkdown
-              text={messageText}
+              text={renderCodexWebCitationsAsMarkdown(messageText, citationSources)}
               // Adding offsets only at completion replaces static list HTML and clears selections.
               speechOffsets={ctx.readAloudEnabled && !emptyResponse}
               renderInsights
@@ -295,6 +306,7 @@ function AssistantMessageMeta({
       ) : null}
       <AssistantCopyButton
         message={message}
+        projectedItem={projectedItem}
         showCopyButton={showCopyButton}
         streaming={copyStreaming}
       />
@@ -383,15 +395,26 @@ function AssistantStatusBadge({ status }: { status: string }) {
 
 function AssistantCopyButton({
   message,
+  projectedItem,
   showCopyButton,
   streaming,
 }: {
   message: ChatMessage;
+  projectedItem: Extract<TimelineRow, { kind: "message" }>["projectedItem"];
   showCopyButton: boolean;
   streaming: boolean;
 }) {
+  const ctx = use(TimelineRowCtx);
   const assistantCopyState = resolveAssistantMessageCopyState({
-    text: message.text ?? null,
+    text:
+      showCopyButton && !streaming
+        ? renderCodexWebCitationsAsMarkdown(
+            message.text,
+            message.text.includes("\ue200") && ctx.threadRef
+              ? codexWebCitationSources(readThreadTurnItems(ctx.threadRef), projectedItem?.item)
+              : [],
+          )
+        : message.text,
     showCopyButton,
     streaming,
   });

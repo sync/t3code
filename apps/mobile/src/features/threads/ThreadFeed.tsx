@@ -104,6 +104,10 @@ import { KeyboardAwareLegendList } from "@legendapp/list/keyboard";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { useViewabilityAmount, type LegendListRef } from "@legendapp/list/react-native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  codexWebCitationSources,
+  renderCodexWebCitationsAsMarkdown,
+} from "@t3tools/shared/codexWebCitations";
 import type { HandoffEndpoints } from "@t3tools/client-runtime/handoff";
 import {
   IDLE_COMPACTING_LABELS,
@@ -2712,7 +2716,19 @@ function renderFeedEntry(
           message.context,
           attachments.length > 0 ? attachments : pendingAttachments,
         )
-      : presentation.text;
+      : renderCodexWebCitationsAsMarkdown(
+          presentation.text,
+          presentation.text.includes("\ue200")
+            ? codexWebCitationSources(
+                appAtomRegistry.get(
+                  environmentThreadDetails.quietThreadAtom(
+                    scopeThreadRef(props.environmentId, props.threadId),
+                  ),
+                )?.projection.visibleTurnItems ?? [],
+                message.projectedItem?.item,
+              )
+            : [],
+        );
     const hasReviewCommentContext = presentation.text.includes("<review_comment");
     // Android does not reposition children after maxWidth clamps bubbles; definite width prevents wide-block overlap.
     const hasWideBlock = hasWideMarkdownBlock(renderedText, WIDE_MARKDOWN_BLOCK_OPTIONS);
