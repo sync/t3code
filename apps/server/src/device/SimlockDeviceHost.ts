@@ -9,7 +9,7 @@ import {
   type DeviceHostSummary,
   DeviceHostUnavailableError,
   DeviceOperationError,
-  type DevicePlatform,
+  DevicePlatform,
   type DevicePlatformAvailability,
   type SettingsSecretValue,
   type SimlockDeviceHostConfig,
@@ -132,21 +132,16 @@ interface Lease {
   readonly token: string;
 }
 
-// An enrolled phone's id carries its OS version: two phones of one model can run different ones.
-const catalogId = (platform: DevicePlatform, model: string, osVersion?: string) =>
-  `simlock:${platform}${osVersion === undefined ? "" : `@${encodeURIComponent(osVersion)}`}:${model}`;
-const parseCatalogId = (id: string) => {
-  const match = /^simlock:(ios|android)(?:@([^:]*))?:(.+)$/.exec(id);
-  return match
-    ? {
-        platform: match[1] as DevicePlatform,
-        model: match[3]!,
-        osVersion: match[2] === undefined ? undefined : decodeURIComponent(match[2]),
-      }
-    : null;
-};
-const platformVersion = (platform: DevicePlatform, runtime: string | undefined) =>
-  `${platform === "ios" ? "iOS" : "Android"}${runtime ? ` ${runtime}` : ""}`;
+const CATALOG_ID_PREFIX = "simlock:";
+const decodeCatalogTarget = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Tuple([DevicePlatform, Schema.String, Schema.String, Schema.Boolean]),
+  ),
+);
+const catalogId = (platform: DevicePlatform, model: string, runtime: string, physical = false) =>
+  CATALOG_ID_PREFIX + JSON.stringify([platform, model, runtime, physical]);
+const platformVersion = (platform: DevicePlatform, runtime: string) =>
+  `${platform === "ios" ? "iOS" : "Android"} ${runtime}`;
 
 const AGENT_DEVICE_PATH = "/v1/agent-device";
 const sameOrigin = (left: string, right: string) => {
@@ -378,7 +373,7 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
         continue;
       if (!LEASABLE_PHONE_STATES.has(device.state)) continue;
       if (device.workerId !== undefined && !usableWorkers.has(device.workerId)) continue;
-      const id = catalogId(platform, model, osVersion);
+      const id = catalogId(platform, model, osVersion, true);
       phones.set(id, {
         id,
         platform,
@@ -414,16 +409,14 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
         const workers = entry.modelWorkers?.[model];
         if (runtimes.length === 0 || (workers !== undefined && workers.length === 0)) return [];
         if (kind !== undefined && kind !== "phone" && kind !== "tablet") return [];
-        return [
-          {
-            id: catalogId(platform, model),
-            platform,
-            name: model,
-            version: platformVersion(platform, runtimes.at(-1)),
-            booted: false,
-            physical: false,
-          } satisfies DeviceHost.HostDevice,
-        ];
+        return Array.from(new Set(runtimes), (runtime): DeviceHost.HostDevice => ({
+          id: catalogId(platform, model, runtime),
+          platform,
+          name: model,
+          version: platformVersion(platform, runtime),
+          booted: false,
+          physical: false,
+        }));
       });
     });
     const virtual = byPlatform.flatMap((entry) => entry ?? []);
@@ -541,8 +534,10 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
     device: DeviceHost.HostDevice,
     context: DeviceHost.DeviceOpenContext | undefined,
   ) {
-    const target = parseCatalogId(device.id);
-    if (!target) {
+    const target = device.id.startsWith(CATALOG_ID_PREFIX)
+      ? decodeCatalogTarget(device.id.slice(CATALOG_ID_PREFIX.length))
+      : Option.none();
+    if (Option.isNone(target)) {
       const reason = "This Simlock device is no longer leased. Open it again from the list.";
       return yield* new DeviceBootError({
         hostId,
@@ -552,6 +547,7 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
         cause: new Error(reason),
       });
     }
+    const [platform, model, runtime, physical] = target.value;
     const suffix = (yield* Random.nextIntBetween(0, 0xffffff)).toString(16).padStart(6, "0");
     const session = `t3-${suffix}`;
     const dir = path.join(hostDir, suffix);
@@ -578,10 +574,12 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
         [
           "open",
           "--platform",
-          target.platform,
+          platform,
           "--device",
-          target.model,
-          ...(target.osVersion === undefined ? [] : ["--physical", "--os", target.osVersion]),
+          model,
+          ...(physical ? ["--physical"] : []),
+          "--os",
+          runtime,
         ],
         { cwd: installDirectory, timeout: OPEN_TIMEOUT },
       );
@@ -593,9 +591,9 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
         );
       const opened: Lease = {
         leaseId: record.leaseId,
-        platform: target.platform,
-        physical: device.physical,
-        name: target.model,
+        platform,
+        physical,
+        name: model,
         version: device.version,
         session,
         dir,

@@ -212,20 +212,22 @@ describe("Simlock device host", () => {
 
       const catalog = (yield* ready.devices.list).devices;
       // Only models a worker can make right now, and only phones and tablets.
-      expect(catalog.map((device) => [device.id, device.version])).toEqual([
-        ["simlock:ios:iPhone 17 Pro", "iOS 27.0"],
-        ["simlock:android:Pixel 9", "Android 36"],
+      expect(catalog.map((device) => [device.name, device.version])).toEqual([
+        ["iPhone 17 Pro", "iOS 27.0"],
+        ["Pixel 9", "Android 36"],
       ]);
 
       const leaseId = yield* ready.devices.boot(catalog[1]!, { workspaceRoot: workspace });
       expect(leaseId).toBe("lease-1");
       const [open] = pool.ran("open");
-      expect(open?.args.slice(0, 5)).toEqual([
+      expect(open?.args.slice(0, 7)).toEqual([
         "open",
         "--platform",
         "android",
         "--device",
         "Pixel 9",
+        "--os",
+        "36",
       ]);
       expect(open?.cwd).toBe(yield* fs.realPath(workspace));
       expect(pool.ran("connect")[0]?.args).toContain(`${GATEWAY}/v1/agent-device`);
@@ -346,6 +348,27 @@ describe("Simlock device host", () => {
         name: "iPhone 15",
         physical: true,
       });
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("opens each Simlock catalog runtime with its exact OS version", () =>
+    Effect.gen(function* () {
+      const pool = yield* fakePool();
+      pool.setCatalog({
+        platforms: [{ platform: "ios", modelRuntimes: { "iPhone 18 Pro": ["27.1", "27.2"] } }],
+      });
+      const scope = yield* Scope.make();
+      const host = yield* makeHost(pool, config(), scope);
+      const ready = yield* host.ensureReady(() => Effect.void);
+      const devices = (yield* ready.devices.list).devices;
+      expect(devices.map(({ version }) => version)).toEqual(["iOS 27.1", "iOS 27.2"]);
+      expect(devices[0]?.id).not.toBe(devices[1]?.id);
+      for (const device of devices) yield* ready.devices.boot(device);
+      expect(pool.ran("open").map(({ args }) => args.slice(0, 7))).toEqual([
+        ["open", "--platform", "ios", "--device", "iPhone 18 Pro", "--os", "27.1"],
+        ["open", "--platform", "ios", "--device", "iPhone 18 Pro", "--os", "27.2"],
+      ]);
       yield* Scope.close(scope, Exit.void);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
