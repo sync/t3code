@@ -56,6 +56,8 @@ const CATALOG = {
 /** The gateway's HTTP API and T3's agent-device CLI, recording what was asked of them. */
 const fakePool = (
   options: {
+    /** What `GET /v1/catalog` answers when a test needs custom runtimes. */
+    readonly catalog?: unknown;
     /** What the agent-device CLI prints before exiting 1 from `open`. */
     readonly failOpen?: unknown;
     /** What `GET /v1/status` answers; no enrolled phones by default. */
@@ -78,7 +80,7 @@ const fakePool = (
           HttpClientResponse.fromWeb(request, Response.json(body, { status }));
         if (request.headers.authorization !== "Bearer agent-token")
           return json({ error: { code: "UNAUTHENTICATED", message: "Unknown bearer token" } }, 401);
-        if (url.pathname === "/v1/catalog") return json(CATALOG);
+        if (url.pathname === "/v1/catalog") return json(options.catalog ?? CATALOG);
         if (url.pathname === "/v1/status") return json(options.status ?? {}, statusCode);
         if (url.pathname.endsWith("/renew")) return json({}, renewStatus);
         if (request.method === "DELETE") return json({}, 202);
@@ -204,20 +206,22 @@ describe("Simlock device host", () => {
 
       const catalog = (yield* ready.devices.list).devices;
       // Only models a worker can make right now, and only phones and tablets.
-      expect(catalog.map((device) => [device.id, device.version])).toEqual([
-        ["simlock:ios:iPhone 17 Pro", "iOS 27.0"],
-        ["simlock:android:Pixel 9", "Android 36"],
+      expect(catalog.map((device) => [device.name, device.version])).toEqual([
+        ["iPhone 17 Pro", "iOS 27.0"],
+        ["Pixel 9", "Android 36"],
       ]);
 
       const leaseId = yield* ready.devices.boot(catalog[1]!, { workspaceRoot: workspace });
       expect(leaseId).toBe("lease-1");
       const [open] = pool.ran("open");
-      expect(open?.args.slice(0, 5)).toEqual([
+      expect(open?.args.slice(0, 7)).toEqual([
         "open",
         "--platform",
         "android",
         "--device",
         "Pixel 9",
+        "--os",
+        "36",
       ]);
       expect(open?.cwd).toBe(yield* fs.realPath(workspace));
       expect(pool.ran("connect")[0]?.args).toContain(`${GATEWAY}/v1/agent-device`);
@@ -338,6 +342,28 @@ describe("Simlock device host", () => {
         name: "iPhone 15",
         physical: true,
       });
+      yield* Scope.close(scope, Exit.void);
+    }).pipe(Effect.scoped, Effect.provide(layer)),
+  );
+
+  it.effect("opens each Simlock catalog runtime with its exact OS version", () =>
+    Effect.gen(function* () {
+      const pool = yield* fakePool({
+        catalog: {
+          platforms: [{ platform: "ios", modelRuntimes: { "iPhone 18 Pro": ["27.1", "27.2"] } }],
+        },
+      });
+      const scope = yield* Scope.make();
+      const host = yield* makeHost(pool, config(), scope);
+      const ready = yield* host.ensureReady(() => Effect.void);
+      const devices = (yield* ready.devices.list).devices;
+      expect(devices.map(({ version }) => version)).toEqual(["iOS 27.1", "iOS 27.2"]);
+      expect(devices[0]?.id).not.toBe(devices[1]?.id);
+      for (const device of devices) yield* ready.devices.boot(device);
+      expect(pool.ran("open").map(({ args }) => args.slice(0, 7))).toEqual([
+        ["open", "--platform", "ios", "--device", "iPhone 18 Pro", "--os", "27.1"],
+        ["open", "--platform", "ios", "--device", "iPhone 18 Pro", "--os", "27.2"],
+      ]);
       yield* Scope.close(scope, Exit.void);
     }).pipe(Effect.scoped, Effect.provide(layer)),
   );
@@ -515,7 +541,13 @@ describe("Simlock device host", () => {
       const host = yield* makeHost(pool, config(), yield* Scope.make());
       const service = yield* DeviceService.makeWithHosts(new Map([["pool", host]]));
       const threadId = ThreadId.make("thread");
-      const deviceId = DeviceId.make("simlock:ios:iPhone 17 Pro");
+      const ready = yield* host.ensureReady(() => Effect.void);
+      const catalog = yield* ready.devices.list;
+      const device = catalog.devices.find(
+        (entry) => entry.platform === "ios" && entry.name === "iPhone 17 Pro",
+      );
+      expect(device).toBeDefined();
+      const deviceId = device!.id;
       const open = { threadId, hostId: "pool", deviceId, platform: "ios" } as const;
       expect((yield* service.open(open)).deviceId).toBe("lease-1");
       expect((yield* service.open(open)).deviceId).toBe("lease-2");
