@@ -23,6 +23,16 @@ export function changeRequestReferenceAutolinker(
 export function resolveChangeRequestMediaUrl(url: string, changeRequestUrl: string): string {
   if (!/^\/(?![/\\])/u.test(url)) return url;
   try {
+    const repositoryUrl =
+      sourceControlClients.parseChangeRequestUrl(changeRequestUrl)?.link.repositoryUrl ??
+      changeRequestUrl;
+    if (/^\/uploads\/[a-f0-9]{32}\/[^/?#]+(?:[?#].*)?$/iu.test(url)) {
+      const project = new URL(repositoryUrl);
+      const upload = new URL(project.pathname.replace(/\/$/u, "") + url, project.origin);
+      if (sourceControlClients.mediaUrl(upload.href)?.definition.kind === "gitlab") {
+        return upload.href;
+      }
+    }
     return new URL(url, changeRequestUrl).href;
   } catch {
     return url;

@@ -13,6 +13,8 @@ import * as GitLabIssueTracker from "./GitLabIssueTracker.ts";
 import * as GitLabPullRequestProvider from "./GitLabPullRequestProvider.ts";
 import * as GitLabSourceControlProvider from "./GitLabSourceControlProvider.ts";
 
+import * as GitLabMediaFetch from "./gitLabMediaFetch.ts";
+
 const services = GitLabPullRequestCli.layer.pipe(Layer.provideMerge(GitLabCli.layer));
 
 const makeInstance = Effect.all({
@@ -20,6 +22,7 @@ const makeInstance = Effect.all({
   discovery: Effect.succeed(GitLabSourceControlProvider.discovery),
   pullRequests: GitLabPullRequestProvider.make,
   issues: GitLabIssueTracker.make,
+  fetchMedia: GitLabMediaFetch.make,
 });
 
 export const driver = defineSourceControlDriver({

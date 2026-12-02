@@ -1,9 +1,10 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { type AssetResource, EnvironmentId } from "@t3tools/contracts";
+import { type AssetResource, EnvironmentId, SOURCE_CONTROL_MEDIA_ASSET } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
 import { PullRequestMarkdown, PullRequestMarkdownContext } from "./PullRequestMarkdown";
+import { pullRequestMarkdownExtensions } from "./pullRequestMarkdown.logic";
 
 const requested = vi.hoisted(() => [] as Array<AssetResource | null>);
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
@@ -20,11 +21,23 @@ function setup() {
 
 async function renderBody(
   host: string,
-  options: { lineBreaks?: boolean; repository?: string; text?: string } = {},
+  options: {
+    lineBreaks?: boolean;
+    repository?: string;
+    text?: string;
+    changeRequestUrl?: string;
+  } = {},
 ) {
-  const { repository = null, text = "first line\nsecond line", ...props } = options;
+  const {
+    repository = null,
+    text = "first line\nsecond line",
+    changeRequestUrl,
+    ...props
+  } = options;
   const context = {
-    extensions: {},
+    extensions: pullRequestMarkdownExtensions(
+      changeRequestUrl ? { provider: host, url: changeRequestUrl } : null,
+    ),
     lineBreaks: sourceControlClients.get(host).hardLineBreaks ?? false,
     threadRef: null,
     repository,
@@ -86,4 +99,26 @@ it("loads the body's host media in the pull request's repository, not the checko
       ]),
     ),
   );
+});
+
+it("requests signed assets for GitLab screenshots and videos embedded in a table", async () => {
+  setup();
+  const repository = "group/subgroup/project";
+  const projectUrl = `https://gitlab.com/${repository}`;
+  const uploads = "/uploads/0123456789abcdef0123456789abcdef";
+  await using _screen = await renderBody("gitlab", {
+    repository,
+    changeRequestUrl: `${projectUrl}/-/merge_requests/19`,
+    text: `| Case | Evidence |\n| --- | --- |\n| Demo | ![Screenshot](${uploads}/shot.png) ![Video](${uploads}/clip.mp4) |`,
+  });
+  await vi.waitFor(() => {
+    for (const name of ["shot.png", "clip.mp4"]) {
+      expect(requested).toContainEqual({
+        _tag: SOURCE_CONTROL_MEDIA_ASSET,
+        cwd: "/repo",
+        repository,
+        url: `${projectUrl}${uploads}/${name}`,
+      });
+    }
+  });
 });

@@ -774,6 +774,16 @@ describe("change request reference autolinks", () => {
 });
 
 describe("change request media urls", () => {
+  it.each([
+    "https://gitlab.com/group/subgroup/project",
+    "https://gitlab.com/group/subgroup/project/-/merge_requests/19",
+  ])("resolves a GitLab attachment inside its project for %s", (project) => {
+    const upload = "/uploads/0123456789abcdef0123456789abcdef/clip.mp4";
+    expect(resolveChangeRequestMediaUrl(upload + "#t=2", project)).toBe(
+      "https://gitlab.com/group/subgroup/project" + upload + "#t=2",
+    );
+  });
+
   // regression: GitCafe's `/api/attachments/<id>` uploads rendered as missing local files
   it.each([
     ["/api/attachments/attach_1", "https://git.cafe/api/attachments/attach_1"],

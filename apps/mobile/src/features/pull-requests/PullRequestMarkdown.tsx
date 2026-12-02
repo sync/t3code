@@ -244,9 +244,16 @@ function PullRequestMarkdownContent(props: {
     void openPullRequest(href);
   };
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
-  const renderImage: MarkdownImageRenderer = (image) => (
-    <MarkdownImage href={resolveMediaUrl(image.href)} alt={image.alt} onPreview={setPreview} />
-  );
+  const renderImage: MarkdownImageRenderer = (image) => {
+    const href = resolveMediaUrl(image.href);
+    const media = sourceControlClients.mediaUrl(href);
+    if (media?.definition.kind === "gitlab" && media.kind === "video") {
+      return (
+        <PullRequestMedia url={href} kind="video" {...(image.alt ? { caption: image.alt } : {})} />
+      );
+    }
+    return <MarkdownImage href={href} alt={image.alt} onPreview={setPreview} />;
+  };
   const styles = useMarkdownPreviewStyles();
   return (
     <FilePreviewGallery value={props.gallery}>
