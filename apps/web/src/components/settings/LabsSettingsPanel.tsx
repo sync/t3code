@@ -40,6 +40,7 @@ export function LabsSettingsPanel() {
       <SettingsSection id="beta" title={gt`Beta`}>
         <BoringSidebarRow />
         <LockThreadModelRow />
+        <HideSidebarThreadEnvironmentRow />
         {/* Clerk is only mounted when this build has T3 Connect. */}
         {hasCloudPublicConfig() ? <GuestLinksRowWithSignIn /> : <GuestLinksRow />}
         <LinkedEnvironmentsRow />
@@ -55,20 +56,43 @@ export function LabsSettingsPanel() {
 }
 
 function LockThreadModelRow() {
+  const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   return (
     <SettingsRow
       {...searchableSetting("lock-thread-model")}
-      description="Keep the model and reasoning settings fixed after the first message. Show them in thread details instead of the composer. Turn this off to change them again."
+      description={gt`Keep the model and reasoning settings fixed after the first message. Show them in thread details instead of the composer. Turn this off to change them again.`}
       control={
         <Switch
           checked={settings.lockThreadModelAfterStart}
           onCheckedChange={(checked) =>
             updateSettings({ lockThreadModelAfterStart: Boolean(checked) })
           }
-          aria-label="Lock model after thread starts"
+          aria-label={gt`Lock model after thread starts`}
+        />
+      }
+    />
+  );
+}
+
+function HideSidebarThreadEnvironmentRow() {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
+  const settings = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  return (
+    <SettingsRow
+      {...searchableSetting("hide-sidebar-thread-environment")}
+      description={gt`Hide the computer name and icon on thread rows in the sidebar.`}
+      control={
+        <Switch
+          checked={settings.hideSidebarThreadEnvironment}
+          onCheckedChange={(checked) =>
+            updateSettings({ hideSidebarThreadEnvironment: Boolean(checked) })
+          }
+          aria-label={gt`Hide computer in sidebar`}
         />
       }
     />

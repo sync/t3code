@@ -39,7 +39,11 @@ import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { makeThreadFixture } from "../test-fixtures";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
-import { __setClientSettingsForTests, getClientSettings } from "../hooks/useSettings";
+import {
+  __setClientSettingsForTests,
+  getClientSettings,
+  persistClientSettingsPatch,
+} from "../hooks/useSettings";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { settleAndAdvance } from "../settleAndAdvance";
@@ -1394,6 +1398,20 @@ describe("sidebar thread card layout", () => {
       // Hover swaps the status label for the row's controls.
       await userEvent.hover(card);
       expect(overflowingParts(card), `${state} hovered`).toEqual([]);
+    }
+    if (row.name === "two environments, default layout") {
+      const remoteCard = screen.container.querySelector<HTMLElement>(
+        '[data-thread-item$="thread-long"] [data-testid="sidebar-row-card"]',
+      )!;
+      const setHidden = (hidden: boolean) =>
+        act(() =>
+          persistClientSettingsPatch({ hideSidebarThreadEnvironment: hidden }, async () => {}),
+        );
+      await setHidden(true);
+      expect(remoteCard.textContent).not.toContain(remoteLabel);
+      expect(remoteCard.querySelector(`[aria-label="${remoteLabel}"]`)).toBeNull();
+      await setHidden(false);
+      expect(remoteCard.textContent).toContain(remoteLabel);
     }
   });
 });

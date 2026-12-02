@@ -22227,5 +22227,7 @@
   "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
   "6837963e9a802a65": "Carpeta actual",
   "cf13d3cec58613fb": "Sin proyecto",
-  "dbdefddd97dbdbac": "Mover hilo"
+  "dbdefddd97dbdbac": "Mover hilo",
+  "52811c3ef0e96a54": "Ocultar el ordenador en la barra lateral",
+  "548d600ce8cfa4d6": "Oculta el nombre y el icono del ordenador en las filas de hilos de la barra lateral."
 }

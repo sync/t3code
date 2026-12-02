@@ -527,9 +527,15 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "lock-thread-model",
-    title: "Lock model after thread starts",
+    title: msg("Lock model after thread starts"),
     to: "/settings/labs",
     searchTerms: ["beta model reasoning effort provider lock readonly composer thread details"],
+  },
+  {
+    id: "hide-sidebar-thread-environment",
+    title: msg("Hide computer in sidebar"),
+    to: "/settings/labs",
+    searchTerms: [msg("beta hide thread environment host machine computer sidebar")],
   },
   {
     id: "boring-sidebar-multiline",
@@ -1390,7 +1396,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "project-device-run",
-    title: "Run on device",
+    title: msg("Run on device"),
     to: "/settings/projects",
     searchTerms: ["ios android simulator emulator device build port command"],
   },

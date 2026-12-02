@@ -21937,5 +21937,11 @@
   "9ed416604a3e6a5f": "The conversation stays with the thread. Files stay in their current folder.",
   "6837963e9a802a65": "Current folder",
   "cf13d3cec58613fb": "No project",
-  "dbdefddd97dbdbac": "Move thread"
+  "dbdefddd97dbdbac": "Move thread",
+  "52811c3ef0e96a54": "Hide computer in sidebar",
+  "548d600ce8cfa4d6": "Hide the computer name and icon on thread rows in the sidebar.",
+  "ec34998e864c74a3": "beta hide thread environment host machine computer sidebar",
+  "f2551c0a067267fc": "Keep the model and reasoning settings fixed after the first message. Show them in thread details instead of the composer. Turn this off to change them again.",
+  "4b62148c7c295c66": "Lock model after thread starts",
+  "acf220a7f167cf9f": "Run on device"
 }
