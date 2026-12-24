@@ -2,9 +2,10 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import * as Effect from "effect/Effect";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   deviceRunPort,
   localRunDevices,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DEFAULT_SERVER_SETTINGS, type DeviceSummary } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
+import type { DeviceSummary } from "@t3tools/contracts/device";
 import {
   deviceRunPort,
   isProjectDeviceRunScript,

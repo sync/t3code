@@ -29,7 +29,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction, AppBarMenu, AppBarMenuItem } from "../../components/ui/AppBar.types";
-import type { ModelSelection, ServerProvider } from "@t3tools/contracts";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { getSelectedModelSpeed } from "@t3tools/client-runtime/model-traits";
 import { formatModelSelectionEffort } from "@t3tools/client-runtime/state/thread-execution";
 import { formatModelSlugName } from "@t3tools/shared/model";

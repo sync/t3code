@@ -2,9 +2,9 @@ import {
   LOCAL_DEVICE_HOST_ID,
   type DevicePlatform,
   type DeviceSummary,
-  type ServerSettings,
-  type ProjectScript,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/device";
+import type { ServerSettings } from "@t3tools/contracts/settings";
+import type { ProjectScript } from "@t3tools/contracts/project";
 
 export type ProjectDeviceRunScript = ProjectScript & { readonly devicePlatform: DevicePlatform };
 

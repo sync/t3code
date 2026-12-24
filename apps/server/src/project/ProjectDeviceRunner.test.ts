@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
-import { DeviceId, ThreadId, type DeviceServiceState } from "@t3tools/contracts";
+import { DeviceId, type DeviceServiceState } from "@t3tools/contracts/device";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 

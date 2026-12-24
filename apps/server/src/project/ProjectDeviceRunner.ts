@@ -3,7 +3,7 @@ import {
   type DeviceRunProjectResult,
   DeviceToolUnavailableError,
   LOCAL_DEVICE_HOST_ID,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/device";
 import { localRunDevices, projectDeviceRunScripts } from "@t3tools/shared/projectDeviceRun";
 import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";

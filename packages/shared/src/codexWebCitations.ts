@@ -1,4 +1,7 @@
-import type { OrchestrationV2TurnItem, OrchestrationV2WebSearchResult } from "@t3tools/contracts";
+import type {
+  OrchestrationV2TurnItem,
+  OrchestrationV2WebSearchResult,
+} from "@t3tools/contracts/orchestrationV2";
 import type { PhrasingContent, Root, RootContent, Text } from "mdast";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";

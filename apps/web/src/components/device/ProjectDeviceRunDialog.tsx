@@ -1,5 +1,5 @@
 import { useAtomValue, useAtomMount } from "@effect/atom-react";
-import { type ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   deviceRunPort,
   localRunDevices,
