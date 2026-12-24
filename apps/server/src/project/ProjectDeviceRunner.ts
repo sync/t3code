@@ -1,4 +1,5 @@
 import {
+  type DeviceId,
   type DeviceRunProjectInput,
   type DeviceRunProjectResult,
   DeviceToolUnavailableError,
@@ -29,6 +30,22 @@ export class ProjectDeviceRunner extends Context.Service<
 >()("t3/project/ProjectDeviceRunner") {}
 
 const unavailable = (reason: string) => new DeviceToolUnavailableError({ reason });
+
+export function deviceBuildEnv(
+  location: Parameters<typeof projectScriptCwd>[0],
+  openedDeviceId: DeviceId,
+  deviceName: string,
+  port: number,
+) {
+  return projectScriptRuntimeEnv({
+    ...location,
+    extraEnv: {
+      SELECTED_DEVICE_ID: openedDeviceId,
+      SELECTED_DEVICE_NAME: deviceName,
+      SELECTED_PORT: String(port),
+    },
+  });
+}
 
 const make = Effect.gen(function* () {
   const threads = yield* ProjectionStore.ProjectionStoreV2;
@@ -84,14 +101,7 @@ const make = Effect.gen(function* () {
         script,
         cwd,
         worktreePath: thread.worktreePath,
-        env: projectScriptRuntimeEnv({
-          ...location,
-          extraEnv: {
-            SELECTED_DEVICE_ID: opened.deviceId,
-            SELECTED_DEVICE_NAME: device.name,
-            SELECTED_PORT: String(port),
-          },
-        }),
+        env: deviceBuildEnv(location, opened.deviceId, device.name, port),
       });
       return { status: "started", terminalId, deviceId: opened.deviceId, port } as const;
     },

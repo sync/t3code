@@ -21,6 +21,7 @@ import { createImportedPhoneScene, loadDeviceModel } from "./modelScene.ts";
 import { createPhoneScene, phoneDisplayLayout } from "./phoneScene.ts";
 import {
   createAndroidFoldScene,
+  displayFoldAngle,
   DEFAULT_FOLD_INNER_ASPECT,
   isFoldInnerAspect,
 } from "./androidFoldScene.ts";
@@ -99,15 +100,8 @@ export function createPhoneViewer(options: {
   let profile = options.profile ?? IOS_PHONE_SHAPE;
   let foldAngle = options.foldAngle ?? null;
   const rawAspect = () => options.source.width / options.source.height;
-  const compatibleFoldAngle = (displayLayout = layout, shape = profile) => {
-    if (foldAngle === null || !shape.id.startsWith("android")) return null;
-    const aspect = rawAspect();
-    const matchesDisplay =
-      foldAngle >= 90
-        ? isFoldInnerAspect(aspect)
-        : aspect > 0 && aspect < 0.6 && !displayLayout.landscape;
-    return matchesDisplay ? foldAngle : null;
-  };
+  const compatibleFoldAngle = (displayLayout = layout, shape = profile) =>
+    displayFoldAngle(foldAngle, shape.id, rawAspect(), displayLayout.landscape);
   const initialFoldAngle = compatibleFoldAngle();
   let orientationAngle = initialFoldAngle === null ? layout.rotation : 0;
   let orientationTurn: { from: number; to: number; startedAt: number } | null = null;

@@ -1,4 +1,3 @@
-import * as Atom from "effect/reactivity/Atom";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -6,17 +5,8 @@ import type { DeviceServiceState } from "@t3tools/contracts/device";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render, act } from "../../../test/render";
-import { ProjectDeviceRunDialog } from "./ProjectDeviceRunDialog";
+import { DeviceRunPicker } from "./ProjectDeviceRunDialog";
 import "~/index.css";
-
-const mocks = vi.hoisted(() => ({ open: vi.fn(), state: null as DeviceServiceState | null }));
-vi.mock("~/state/device", () => ({
-  deviceEnvironment: { runProject: { permissionAtom: () => Atom.make(true) } },
-  deviceHostProbeAtom: () => Atom.make(AsyncResult.initial<void, never>()),
-  NO_DEVICE_PROBE_ATOM: Atom.make(AsyncResult.initial<void, never>()),
-  useDeviceState: () => ({ state: mocks.state!, loaded: true, error: null }),
-}));
-vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => mocks.open }));
 
 const threadRef = {
   environmentId: EnvironmentId.make("studio"),
@@ -30,30 +20,27 @@ const script = {
   runOnWorktreeCreate: false,
   devicePlatform: "android",
 } as const;
-function setup() {
-  vi.clearAllMocks();
-  mocks.state = {
-    hosts: [],
-    hostStatus: "ready",
-    hostStatuses: {},
-    sessions: [],
-    onboardingCompleted: true,
-    agentAccessEnabled: false,
-    hubBasePath: "/api/device-hub",
-    revision: 1,
-    devices: [
-      {
-        hostId: "local",
-        id: "avd",
-        name: "Resizable",
-        platform: "android",
-        version: "17",
-        booted: false,
-        physical: false,
-      },
-    ],
-  };
-}
+const state: DeviceServiceState = {
+  hosts: [],
+  hostStatus: "ready",
+  hostStatuses: {},
+  sessions: [],
+  onboardingCompleted: true,
+  agentAccessEnabled: false,
+  hubBasePath: "/api/device-hub",
+  revision: 1,
+  devices: [
+    {
+      hostId: "local",
+      id: "avd",
+      name: "Resizable",
+      platform: "android",
+      version: "17",
+      booted: false,
+      physical: false,
+    },
+  ],
+};
 async function chooseDevice() {
   await userEvent.click(page.getByRole("combobox", { name: "Device", exact: true }));
   await userEvent.click(page.getByRole("option", { name: /Resizable/ }));
@@ -61,9 +48,9 @@ async function chooseDevice() {
 
 describe("Run on device picker", () => {
   it("opens the returned build terminal after launching with the default port", async () => {
-    setup();
+    const launch = vi.fn();
     let finish!: (value: unknown) => void;
-    mocks.open.mockReturnValue(
+    launch.mockReturnValue(
       new Promise((resolve) => {
         finish = resolve;
       }),
@@ -71,7 +58,12 @@ describe("Run on device picker", () => {
     const started = vi.fn();
     const close = vi.fn();
     await using _screen = await render(
-      <ProjectDeviceRunDialog
+      <DeviceRunPicker
+        state={state}
+        loaded
+        stateError={null}
+        canRun
+        runProject={launch}
         threadRef={threadRef}
         script={script}
         onStarted={started}
@@ -81,7 +73,7 @@ describe("Run on device picker", () => {
     await chooseDevice();
     await userEvent.click(page.getByRole("button", { name: "Run", exact: true }));
     expect(started).not.toHaveBeenCalled();
-    expect(mocks.open).toHaveBeenCalledWith({
+    expect(launch).toHaveBeenCalledWith({
       environmentId: threadRef.environmentId,
       input: {
         threadId: threadRef.threadId,
@@ -95,11 +87,16 @@ describe("Run on device picker", () => {
     expect(close).toHaveBeenCalled();
   });
   it("validates a custom port and keeps a boot failure visible without running the command", async () => {
-    setup();
-    mocks.open.mockResolvedValue(AsyncResult.failure(Cause.fail(new Error("Boot failed"))));
+    const launch = vi.fn();
+    launch.mockResolvedValue(AsyncResult.failure(Cause.fail(new Error("Boot failed"))));
     const run = vi.fn();
     await using _screen = await render(
-      <ProjectDeviceRunDialog
+      <DeviceRunPicker
+        state={state}
+        loaded
+        stateError={null}
+        canRun
+        runProject={launch}
         threadRef={threadRef}
         script={script}
         onStarted={run}
@@ -115,16 +112,21 @@ describe("Run on device picker", () => {
     expect(run).not.toHaveBeenCalled();
   });
   it("discards a launch result after switching away from the thread", async () => {
-    setup();
+    const launch = vi.fn();
     let finish!: (value: unknown) => void;
-    mocks.open.mockReturnValue(
+    launch.mockReturnValue(
       new Promise((resolve) => {
         finish = resolve;
       }),
     );
     const run = vi.fn();
     await using screen = await render(
-      <ProjectDeviceRunDialog
+      <DeviceRunPicker
+        state={state}
+        loaded
+        stateError={null}
+        canRun
+        runProject={launch}
         threadRef={threadRef}
         script={script}
         onStarted={run}

@@ -30,6 +30,19 @@ export const DEFAULT_FOLD_INNER_ASPECT = 2076 / 2152;
 export const isFoldInnerAspect = (aspect: number) =>
   Number.isFinite(aspect) && aspect > 0.75 && aspect < 1.5;
 
+// Resizable emulators can report an open hinge while streaming a phone-sized frame.
+export function displayFoldAngle(
+  angle: number | null,
+  shapeId: string,
+  aspect: number,
+  landscape: boolean,
+) {
+  if (angle === null || !shapeId.startsWith("android")) return null;
+  const matchesDisplay =
+    angle >= 90 ? isFoldInnerAspect(aspect) : aspect > 0 && aspect < 0.6 && !landscape;
+  return matchesDisplay ? angle : null;
+}
+
 function panelPath(
   halfWidth: number,
   side: "left" | "right",

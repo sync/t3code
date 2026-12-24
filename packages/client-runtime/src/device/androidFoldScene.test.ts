@@ -1,9 +1,17 @@
 import { PerspectiveCamera, Texture, Vector3 } from "three";
 import { describe, expect, it } from "vite-plus/test";
-import { createAndroidFoldScene } from "./androidFoldScene.ts";
+import { createAndroidFoldScene, displayFoldAngle } from "./androidFoldScene.ts";
 import { phoneDisplayLayout } from "./phoneScene.ts";
 
 describe("Android fold scene", () => {
+  it("uses the hinge only while the stream matches the inner or cover display", () => {
+    const phone = 1080 / 2400;
+    expect(displayFoldAngle(180, "android", phone, false)).toBeNull();
+    expect(displayFoldAngle(180, "android", 2076 / 2152, false)).toBe(180);
+    expect(displayFoldAngle(0, "android", phone, false)).toBe(0);
+    expect(displayFoldAngle(0, "android", phone, true)).toBeNull();
+  });
+
   it("maps touches on each open half and the closed cover to the live frame", () => {
     const texture = new Texture();
     const scene = createAndroidFoldScene(texture, phoneDisplayLayout(null, 2200, 1840), 180);

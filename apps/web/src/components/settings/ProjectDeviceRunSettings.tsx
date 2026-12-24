@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { useRef } from "react";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
@@ -13,6 +14,7 @@ import {
 function DeviceCommandSetting(props: {
   setting: "runOnDeviceIosCommand" | "runOnDeviceAndroidCommand";
 }) {
+  const gt = useGT();
   const { setting } = props;
   const settings = useScopedSettings();
   const { targets } = useSettingsScope();
@@ -21,7 +23,8 @@ function DeviceCommandSetting(props: {
   const mixed = useScopedSettingsMixed([setting]);
   const edited = useRef(false);
   const scopeKey = targets.map((target) => `${target.environmentId}:${target.projectId}`).join(",");
-  const label = setting === "runOnDeviceIosCommand" ? "iOS build command" : "Android build command";
+  const label =
+    setting === "runOnDeviceIosCommand" ? gt`iOS build command` : gt`Android build command`;
   return (
     <SettingsRow serverScoped settingKeys={[setting]} title={label}>
       <div className="mt-3 pb-3.5">
@@ -35,8 +38,8 @@ function DeviceCommandSetting(props: {
             defaultValue={mixed ? "" : settings[setting]}
             placeholder={
               mixed
-                ? "Mixed. Enter a command to apply to all selected checkouts."
-                : "Enter a build command"
+                ? gt`Mixed. Enter a command to apply to all selected checkouts.`
+                : gt`Enter a build command`
             }
             onChange={() => {
               edited.current = true;
@@ -55,6 +58,7 @@ function DeviceCommandSetting(props: {
 }
 
 export function ProjectDeviceRunSettings() {
+  const gt = useGT();
   const { scope } = useSettingsScope();
   const settings = useScopedSettings();
   const update = useUpdateScopedSettings();
@@ -62,16 +66,16 @@ export function ProjectDeviceRunSettings() {
   const mixed = useScopedSettingsMixed(["runOnDeviceEnabled"]);
   if (scope.kind !== "project" && scope.kind !== "checkout") return null;
   return (
-    <SettingsSection id="project-device-run" title="Run on device">
+    <SettingsSection id="project-device-run" title={gt`Run on device`}>
       <SettingsRow
         serverScoped
         settingKeys={["runOnDeviceEnabled"]}
         mixed={mixed}
-        title="Enable run on device"
-        description="Run custom build commands on simulators and emulators local to the thread's environment."
+        title={gt`Enable run on device`}
+        description={gt`Run custom build commands on simulators and emulators local to the thread's environment.`}
         control={
           <Switch
-            aria-label="Enable run on device"
+            aria-label={gt`Enable run on device`}
             checked={settings.runOnDeviceEnabled}
             disabled={!writable}
             onCheckedChange={(enabled) => update({ runOnDeviceEnabled: enabled })}
@@ -83,12 +87,10 @@ export function ProjectDeviceRunSettings() {
           <DeviceCommandSetting setting="runOnDeviceIosCommand" />
           <DeviceCommandSetting setting="runOnDeviceAndroidCommand" />
           <SettingsRow
-            title="Command variables"
+            title={gt`Command variables`}
             description={
               <>
-                Use {"${SELECTED_DEVICE_ID}"} for iOS and {"${SELECTED_DEVICE_NAME}"} for Expo
-                Android. {"${SELECTED_PORT}"} defaults to 8081. Commands run in the thread's
-                checkout or worktree.
+                {gt`Use ${{ id: "${SELECTED_DEVICE_ID}" }} for iOS and ${{ name: "${SELECTED_DEVICE_NAME}" }} for Expo Android. ${{ port: "${SELECTED_PORT}" }} defaults to 8081. Commands run in the thread's checkout or worktree.`}
               </>
             }
           />

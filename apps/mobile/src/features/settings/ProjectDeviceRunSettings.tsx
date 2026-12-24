@@ -1,3 +1,4 @@
+import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
@@ -19,6 +20,7 @@ export function ProjectDeviceRunSettings(props: {
   members: readonly EnvironmentProject[];
   environments: readonly SettingsTarget[];
 }) {
+  const gt = useGT();
   const targets = resolveMobileSettingsTargets(props.environments, props.members);
   const config = targets[0]?.settings;
   const allowed = useEnvironmentsWithScope(props.members, AuthSettingsWriteScope);
@@ -35,13 +37,13 @@ export function ProjectDeviceRunSettings(props: {
     setSaving(false);
   };
   return (
-    <SettingsSection title="Run on device">
+    <SettingsSection title={gt`Run on device`}>
       <SettingsSwitchRow
         icon="iphone"
-        label="Enable run on device"
+        label={gt`Enable run on device`}
         value={config.runOnDeviceEnabled}
         disabled={saving || !writable}
-        subtitle="Use simulators and emulators local to the thread's environment."
+        subtitle={gt`Run custom build commands on simulators and emulators local to the thread's environment.`}
         onValueChange={(enabled) => void save({ runOnDeviceEnabled: enabled })}
       />
       {config.runOnDeviceEnabled && (
@@ -49,31 +51,33 @@ export function ProjectDeviceRunSettings(props: {
           {(["runOnDeviceIosCommand", "runOnDeviceAndroidCommand"] as const).map((key) => (
             <View key={key} className="gap-2">
               <AppText>
-                {key === "runOnDeviceIosCommand" ? "iOS build command" : "Android build command"}
+                {key === "runOnDeviceIosCommand"
+                  ? gt`iOS build command`
+                  : gt`Android build command`}
               </AppText>
               <AppTextInput
                 accessibilityLabel={
-                  key === "runOnDeviceIosCommand" ? "iOS build command" : "Android build command"
+                  key === "runOnDeviceIosCommand"
+                    ? gt`iOS build command`
+                    : gt`Android build command`
                 }
                 multiline
                 value={draft[key] ?? config[key]}
                 editable={writable && !saving}
-                placeholder="Enter a build command"
+                placeholder={gt`Enter a build command`}
                 onChangeText={(value) => setDraft({ ...draft, [key]: value })}
                 className="min-h-24 rounded-xl bg-card p-3 text-foreground"
               />
             </View>
           ))}
           <AppText>
-            Use {"${SELECTED_DEVICE_ID}"} for iOS and {"${SELECTED_DEVICE_NAME}"} for Expo Android.
-            {" ${SELECTED_PORT}"} defaults to 8081. Commands run in the thread's checkout or
-            worktree.
+            {gt`Use ${{ id: "${SELECTED_DEVICE_ID}" }} for iOS and ${{ name: "${SELECTED_DEVICE_NAME}" }} for Expo Android. ${{ port: "${SELECTED_PORT}" }} defaults to 8081. Commands run in the thread's checkout or worktree.`}
           </AppText>
           {Object.entries(draft).some(
             ([key, value]) => config[key as keyof typeof draft] !== value,
           ) && (
             <Button
-              label="Save commands"
+              label={gt`Save commands`}
               disabled={saving || !writable}
               onPress={() => {
                 void save(draft);

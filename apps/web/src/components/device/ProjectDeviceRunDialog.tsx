@@ -1,3 +1,10 @@
+import type {
+  DeviceRunProjectInput,
+  DeviceRunProjectResult,
+  DeviceServiceState,
+} from "@t3tools/contracts/device";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import { useGT } from "gt-react";
 import { useAtomValue, useAtomMount } from "@effect/atom-react";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
@@ -28,13 +35,14 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectTrigger, SelectValue, SelectPopup, SelectItem } from "../ui/select";
 
-export function ProjectDeviceRunDialog(props: {
+type DialogProps = {
   threadRef: ScopedThreadRef;
   script: ProjectDeviceRunScript;
   onStarted: (terminalId: string) => void;
   onClose: () => void;
-}) {
-  const { environmentId, threadId } = props.threadRef;
+};
+export function ProjectDeviceRunDialog(props: DialogProps) {
+  const { environmentId } = props.threadRef;
   const { state, loaded, error: stateError } = useDeviceState(environmentId);
   useAtomMount(
     loaded && state.hostStatus !== "disabled"
@@ -43,6 +51,33 @@ export function ProjectDeviceRunDialog(props: {
   );
   const runProject = useAtomCommand(deviceEnvironment.runProject, { reportFailure: false });
   const canRun = useAtomValue(deviceEnvironment.runProject.permissionAtom(environmentId));
+  return (
+    <DeviceRunPicker
+      {...props}
+      state={state}
+      loaded={loaded}
+      stateError={stateError}
+      canRun={canRun}
+      runProject={runProject}
+    />
+  );
+}
+
+export function DeviceRunPicker(
+  props: DialogProps & {
+    state: DeviceServiceState;
+    loaded: boolean;
+    stateError: string | null;
+    canRun: boolean;
+    runProject: (request: {
+      environmentId: ScopedThreadRef["environmentId"];
+      input: DeviceRunProjectInput;
+    }) => Promise<AtomCommandResult<Pick<DeviceRunProjectResult, "terminalId">, unknown>>;
+  },
+) {
+  const gt = useGT();
+  const { environmentId, threadId } = props.threadRef;
+  const { state, loaded, stateError, canRun, runProject } = props;
   const devices = localRunDevices(state.devices, props.script.devicePlatform);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [port, setPort] = useState("");
@@ -74,7 +109,7 @@ export function ProjectDeviceRunDialog(props: {
     if (!active.current) return;
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : "Could not start device.");
+      setError(cause instanceof Error ? cause.message : gt`Could not start device.`);
       setPending(false);
       return;
     }
@@ -92,7 +127,7 @@ export function ProjectDeviceRunDialog(props: {
         <DialogHeader>
           <DialogTitle>{props.script.name}</DialogTitle>
           <DialogDescription>
-            Choose a device on this thread's environment. Stopped devices start automatically.
+            {gt`Choose a device on this thread's environment. Stopped devices start automatically.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -105,30 +140,30 @@ export function ProjectDeviceRunDialog(props: {
             className="space-y-4"
           >
             <div className="space-y-1.5">
-              <Label htmlFor="run-device">Device</Label>
+              <Label htmlFor="run-device">{gt`Device`}</Label>
               <Select
                 value={selectedId}
                 onValueChange={setSelectedId}
                 disabled={pending || !canRun}
                 items={devices.map((device) => ({
                   value: device.id,
-                  label: `${device.name} · ${device.version} · ${device.booted ? "Running" : "Stopped"}`,
+                  label: `${device.name} · ${device.version} · ${device.booted ? gt`Running` : gt`Stopped`}`,
                 }))}
               >
                 <SelectTrigger id="run-device">
-                  <SelectValue placeholder="Select a device" />
+                  <SelectValue placeholder={gt`Select a device`} />
                 </SelectTrigger>
                 <SelectPopup>
                   {devices.map((device) => (
                     <SelectItem key={device.id} value={device.id}>
-                      {device.name} · {device.version} · {device.booted ? "Running" : "Stopped"}
+                      {device.name} · {device.version} · {device.booted ? gt`Running` : gt`Stopped`}
                     </SelectItem>
                   ))}
                 </SelectPopup>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="run-device-port">Port (optional)</Label>
+              <Label htmlFor="run-device-port">{gt`Port (optional)`}</Label>
               <Input
                 id="run-device-port"
                 inputMode="numeric"
@@ -138,14 +173,14 @@ export function ProjectDeviceRunDialog(props: {
                 onChange={(event) => setPort(event.target.value)}
               />
             </div>
-            {resolvedPort === null && <p role="alert">Enter a port from 1 to 65535.</p>}
+            {resolvedPort === null && <p role="alert">{gt`Enter a port from 1 to 65535.`}</p>}
             {state.hostStatus === "disabled" ? (
-              <p>Enable Use devices in Settings → Devices first.</p>
+              <p>{gt`Enable Use devices in Settings → Devices first.`}</p>
             ) : loaded && devices.length === 0 ? (
               <p>
-                No local{" "}
-                {props.script.devicePlatform === "ios" ? "iOS simulators" : "Android emulators"}{" "}
-                available.
+                {props.script.devicePlatform === "ios"
+                  ? gt`No local iOS simulators available.`
+                  : gt`No local Android emulators available.`}
               </p>
             ) : null}
             {(error || stateError) && <p role="alert">{error || stateError}</p>}
@@ -153,14 +188,14 @@ export function ProjectDeviceRunDialog(props: {
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={props.onClose}>
-            Cancel
+            {gt`Cancel`}
           </Button>
           <Button
             type="submit"
             form="project-device-run"
             disabled={pending || !selected || resolvedPort === null || !canRun}
           >
-            {pending ? "Starting device…" : "Run"}
+            {pending ? gt`Starting device…` : gt`Run`}
           </Button>
         </DialogFooter>
       </DialogPopup>

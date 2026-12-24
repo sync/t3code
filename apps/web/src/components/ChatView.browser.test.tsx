@@ -1,3 +1,5 @@
+import { persistClientSettingsPatch } from "~/hooks/useSettings";
+import { createModelCapabilities } from "@t3tools/shared/model";
 import {
   scopeProjectRef,
   scopeThreadRef,
@@ -1326,25 +1328,84 @@ it("/fork in an embedded side chat forks from its last completed response", asyn
   expect(readComposerDraftPrompt(sideChatRef)).toBe("");
 });
 
-it("a model picked for an existing thread reaches the server before any message is sent", async () => {
+it("only an unlocked model pick for an existing thread reaches the server before a message is sent", async () => {
   const stored = {
     instanceId: ProviderInstanceId.make("codex"),
     model: "gpt-5.4",
     options: [{ id: "reasoningEffort", value: "high" }],
   };
-  const thread = { ...threadWithHistory("thread-model-pick", 1), modelSelection: stored };
+  const thread = {
+    ...threadWithHistory("thread-model-pick", 1),
+    modelSelection: {
+      ...stored,
+      options: [...stored.options, { id: "serviceTier", value: "fast" }],
+    },
+  };
   const aliasThread = {
     ...threadWithHistory("thread-model-alias", 1),
     modelSelection: { ...stored, model: "gpt-5-codex" },
   };
-  using _environment = installFakeEnvironment([thread, aliasThread], { acceptCommands: true });
+  const models = CODEX_PROVIDER.models.map((model) =>
+    model.slug === stored.model
+      ? {
+          ...model,
+          capabilities: createModelCapabilities({
+            optionDescriptors: [
+              {
+                id: "reasoningEffort",
+                label: "Reasoning effort",
+                type: "select",
+                options: [{ id: "high", label: "High" }],
+              },
+            ],
+          }),
+        }
+      : model,
+  );
+  using _environment = installFakeEnvironment([thread, aliasThread], {
+    acceptCommands: true,
+    providers: [{ ...CODEX_PROVIDER, models }],
+  });
   await using app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await expect.element(page.getByText("Answer 0 for thread-model-pick.")).toBeVisible();
 
   const modelSets = () =>
     dispatchedCommands().filter((command) => command.type === "thread.model-selection.set");
 
-  await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  const modelPicker = page.getByRole("button", { name: /^GPT-5\.4(?:,|$)/ });
+  await modelPicker.click();
+  await expect.element(page.getByRole("option", { name: /GPT-5\.5/ })).toBeVisible();
+  await persistClientSettingsPatch({ lockThreadModelAfterStart: true });
+  await expect.element(modelPicker).not.toBeInTheDocument();
+  await expect.element(page.getByRole("option", { name: /GPT-5\.5/ })).not.toBeInTheDocument();
+  const detailsToggle = page.getByRole("button", {
+    name: "Toggle thread details panel",
+    exact: true,
+  });
+  await detailsToggle.click();
+  const modelRow = page.getByRole("region", { name: "Model", exact: true });
+  const modelToggle = modelRow.getByRole("button", { name: "Model", exact: true });
+  const modelName = modelRow.getByText("GPT-5.4", { exact: true });
+  const effort = modelRow.getByText("High", { exact: true });
+  const speed = modelRow.getByRole("img", { name: "Fast", exact: true });
+  await expect.element(modelToggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(modelName).not.toBeInTheDocument();
+  await expect.element(speed).not.toBeInTheDocument();
+  await modelToggle.click();
+  await expect.element(modelToggle).toHaveAttribute("aria-expanded", "true");
+  await expect.element(modelName).toBeVisible();
+  await expect.element(effort).toBeVisible();
+  await expect.element(speed).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(modelToggle).toHaveAttribute("aria-expanded", "false");
+  await expect.element(modelName).not.toBeInTheDocument();
+  await expect.element(speed).not.toBeInTheDocument();
+  await detailsToggle.click();
+  await expect.element(page.getByRole("button", { name: /^Permissions:/ })).toBeVisible();
+  expect(modelSets()).toEqual([]);
+
+  await persistClientSettingsPatch({ lockThreadModelAfterStart: false });
+  await modelPicker.click();
   await page.getByRole("option", { name: /GPT-5\.5/ }).click();
   await vi.waitFor(() =>
     expect(modelSets()).toEqual([
@@ -1359,7 +1420,7 @@ it("a model picked for an existing thread reaches the server before any message 
   await userEvent.keyboard("{Escape}");
   await app.router.navigate({ href: `/${ENVIRONMENT_ID}/${aliasThread.id}` });
   await expect.element(page.getByText("Answer 0 for thread-model-alias.")).toBeVisible();
-  await page.getByRole("button", { name: "GPT-5.4", exact: true }).click();
+  await modelPicker.click();
   await page.getByRole("option", { name: /GPT-5\.4/ }).click();
   await vi.waitFor(() =>
     expect(modelSets().at(-1)).toEqual(

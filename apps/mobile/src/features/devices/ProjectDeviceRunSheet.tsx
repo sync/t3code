@@ -1,3 +1,4 @@
+import { useGT } from "gt-react-native";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -39,6 +40,7 @@ export function ProjectDeviceRunSheet(props: {
   onStarted: (terminalId: string) => void;
   onClose: () => void;
 }) {
+  const gt = useGT();
   const { environmentId, threadId } = props.threadRef;
   const query = useEnvironmentQuery(deviceEnvironment.state({ environmentId, input: {} }));
   useAtomMount(probe(environmentId));
@@ -75,7 +77,7 @@ export function ProjectDeviceRunSheet(props: {
     if (!active.current) return;
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : "Could not start device.");
+      setError(cause instanceof Error ? cause.message : gt`Could not start device.`);
       setPending(false);
       return;
     }
@@ -89,7 +91,7 @@ export function ProjectDeviceRunSheet(props: {
         contentContainerClassName="gap-4 p-5"
       >
         <AppText>
-          Choose a device local to this thread's environment. Stopped devices start automatically.
+          {gt`Choose a device on this thread's environment. Stopped devices start automatically.`}
         </AppText>
         <View>
           {devices.map((device) => (
@@ -97,7 +99,7 @@ export function ProjectDeviceRunSheet(props: {
               key={device.id}
               label={device.name}
               icon="iphone"
-              description={`${device.version} · ${device.booted ? "Running" : "Stopped"}${selectedId === device.id ? " · Selected" : ""}`}
+              description={`${device.version} · ${device.booted ? gt`Running` : gt`Stopped`}${selectedId === device.id ? ` · ${gt`Selected`}` : ""}`}
               disabled={pending || !canRun}
               onPress={() => setSelectedId(device.id)}
             />
@@ -106,13 +108,13 @@ export function ProjectDeviceRunSheet(props: {
         {devices.length === 0 && (
           <AppText>
             {query.data?.hostStatus === "disabled"
-              ? "Enable Use devices in Settings → Devices first."
-              : "No local devices available."}
+              ? gt`Enable Use devices in Settings → Devices first.`
+              : gt`No local devices available.`}
           </AppText>
         )}
-        <AppText>Port (optional)</AppText>
+        <AppText>{gt`Port (optional)`}</AppText>
         <AppTextInput
-          accessibilityLabel="Port"
+          accessibilityLabel={gt`Port`}
           placeholder="8081"
           keyboardType="number-pad"
           value={port}
@@ -120,10 +122,10 @@ export function ProjectDeviceRunSheet(props: {
           editable={!pending}
           className="min-h-11 rounded-xl bg-card px-3 text-foreground"
         />
-        {resolvedPort === null && <AppText>Enter a port from 1 to 65535.</AppText>}
+        {resolvedPort === null && <AppText>{gt`Enter a port from 1 to 65535.`}</AppText>}
         {(error || query.error) && <AppText>{error || query.error}</AppText>}
         <Button
-          label={pending ? "Starting device…" : "Run"}
+          label={pending ? gt`Starting device…` : gt`Run`}
           disabled={pending || !selected || resolvedPort === null || !canRun}
           onPress={() => void run()}
         />

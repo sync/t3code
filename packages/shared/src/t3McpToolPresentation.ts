@@ -369,6 +369,11 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "device",
     "device",
   ),
+  device_run_project: tool(
+    ["Run", "Running", "Started", "the project on a device"],
+    "device",
+    "device",
+  ),
   device_screenshot: tool(
     ["Take a screenshot of", "Taking a screenshot of", "Took a screenshot of", "the device"],
     "device",

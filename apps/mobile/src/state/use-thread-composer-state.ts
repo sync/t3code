@@ -391,7 +391,8 @@ export function useThreadComposerState(input: {
   const threadModelSelection = selectedThread
     ? resolveThreadModelSelection(serverConfig, selectedThread)
     : null;
-  const modelSelection = (modelLocked ? null : selectedDraft.modelSelection) ?? threadModelSelection;
+  const modelSelection =
+    (modelLocked ? null : selectedDraft.modelSelection) ?? threadModelSelection;
   const handoffSelection = isModelSelectionUnavailable(
     serverConfig,
     modelSelection,
